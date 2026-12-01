@@ -1,0 +1,138 @@
+/*
+ * The frame's own colours only. The host sends `--pk-*` tokens on the document root; every rule falls back to a
+ * neutral of its own, so a host that sends nothing still gets a readable page.
+ */
+
+:root {
+  --cv-bg: var(--pk-bg, #f6f7f9);
+  --cv-panel: var(--pk-panel, #ffffff);
+  --cv-line: var(--pk-line, #d8dde3);
+  --cv-ink: var(--pk-ink, #1d2733);
+  --cv-dim: var(--pk-dim, #5c6b7a);
+  --cv-accent: var(--pk-accent, #2f6f4e);
+  --cv-font: var(--pk-font, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  --cv-pad: var(--pk-gap, 8px);
+  color-scheme: light;
+}
+
+:root[data-mode='night'] {
+  --cv-bg: var(--pk-bg, #12171d);
+  --cv-panel: var(--pk-panel, #1a2128);
+  --cv-line: var(--pk-line, #2c3742);
+  --cv-ink: var(--pk-ink, #e6ecf2);
+  --cv-dim: var(--pk-dim, #9aabb9);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--cv-bg);
+  color: var(--cv-ink);
+  font-family: var(--cv-font);
+  font-size: 13px;
+}
+
+.cv-app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+}
+
+.cv-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--cv-line);
+  background: var(--cv-panel);
+}
+
+.cv-name {
+  font-weight: 600;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: var(--cv-pad);
+}
+
+.cv-btn {
+  min-width: 28px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--cv-line);
+  border-radius: 6px;
+  background: var(--cv-panel);
+  color: var(--cv-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cv-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cv-page,
+.cv-layout {
+  color: var(--cv-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-layout {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.cv-spacer {
+  flex: 1;
+}
+
+.cv-stage {
+  position: relative;
+  overflow: auto;
+  padding: 16px 0 40px;
+}
+
+.cv-note {
+  margin: 0 auto 12px;
+  max-width: 60ch;
+  text-align: center;
+  color: var(--cv-dim);
+}
+
+.cv-note.is-bad {
+  color: var(--pk-danger, #b3261e);
+}
+
+/* docx-preview owns everything inside the paper; only the page box is dressed here. */
+.cv-paper {
+  width: fit-content;
+  margin: 0 auto;
+}
+
+.cv-paper .docx-wrapper,
+.cv-paper .docs-page-wrapper {
+  background: none;
+  padding: 0;
+}
+
+.cv-paper section.docs-page {
+  background: #ffffff;
+  color: #1d2733;
+  margin-bottom: 18px;
+  border-radius: 2px;
+  outline: 1px solid var(--cv-line);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.cv-paper section.docs-page:last-child {
+  margin-bottom: 0;
+}
