@@ -7,6 +7,48 @@ is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and r
 Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
 that were made instead of code.
 
+## 2026-12-01
+
+- **Installable, and offline after the first visit** (PWA). `public/manifest.webmanifest` (`id`/`start_url`/`scope`
+  `/`, `display: standalone`, 192/512 + maskable icons) and `public/icons/*` + `public/apple-touch-icon.png`, drawn
+  by `scripts/make-icons.mjs` — a dependency-free per-pixel renderer writing RGBA PNG through `zlib`, so no image
+  library entered the tree. `scripts/build-all.mjs` now runs `workbox-build` **last**, over the finished `dist/`:
+  `skipWaiting` + `clientsClaim` + `cleanupOutdatedCaches`, Workbox runtime inlined, **12 precached documents
+  (13.4 kB), `sw.js` 21.7 kB raw / 7.6 kB gzip**. Precache is the shell only (`index.html`, `*/index.html`,
+  manifest, icons); reader bundles, WASM and fonts go through three `CacheFirst` routes (`lembaran-code`,
+  `lembaran-engine`, `lembaran-heavy`, 30 days, bounded entries), so installing does not download 20 MB. Reader
+  navigations carry `?path=lembaran%2Fsources%2F…`, which the precache route would not match, so
+  `ignoreURLParametersMatching: [/.*/]` is set — the query names an OPFS copy, not a different page.
+  `public/_headers` gains `manifest-src 'self'`, `worker-src 'self'`, `Cache-Control: no-cache` on `/sw.js` and
+  `application/manifest+json` for the manifest. Verified against `vite preview` on :4173: manifest 200
+  `application/manifest+json`, registration scope `/`, `active` worker, DevTools `Page.getInstallabilityErrors`
+  **empty**, caches `workbox-precache-v2` (12) + `lembaran-code` (2), and after one online visit the **hub reloads
+  offline** (`.hub-tab` present) and **`/csv/` reloads offline** with its assets. `beforeinstallprompt` is
+  suppressed in the automation-controlled browser, so the button was proven by dispatching the event: it renders,
+  reads `Install`, and disappears once the choice is `accepted`.
+- **Install UI as its own slice** (hub). `Lembaran.App/src/feature/install/` — `store.ts` (module store over
+  `useSyncExternalStore`, `beforeinstallprompt`/`appinstalled`/`display-mode` capture, worker registration on
+  `load` **only when `import.meta.env.PROD`**, `controllerchange` → "ready" only when a controller already
+  existed, so a first install never shows an update bar), `actions.ts` (`promptInstall` takes the event once,
+  `reloadForUpdate`), `selectors.ts` (`installHint` names iOS/iPadOS for the share-sheet wording),
+  `index.ts`. UI: `presentations/component/InstallButton.tsx` and `UpdateBar.tsx`, rendered by both
+  `HubShell` and `HubMobileShell` (the bar's actions and directly under the header); styles in `hub.css`
+  (`.hub-install*`, `.hub-update*`) — no phone-specific rule was added to either stylesheet.
+  `main.tsx` calls `bootPwa()` before the first render. `Lembaran.App` gained `"test": "vitest run"` and
+  `types: ["vite/client", "node"]`; **8 tests**: `manifest.test.ts` (required fields, every icon exists, PNG IHDR
+  size equals the declared size, a maskable icon, the 180 px iOS icon) and `selectors.test.ts` (iPhone, iPadOS
+  reporting Macintosh, Android, installed).
+- **License record for a build-only dependency.** `workbox-build@7.4.1` (MIT) is a devDependency whose runtime is
+  inlined into the served `sw.js`, so `scripts/gen-notices.mjs` now has an `INLINED_DEV` list and discloses it
+  (`Copyright 2018 Google LLC`, `LICENSES/MIT.txt`) — 16 notices entries. `AGENTS/FRAMEWORK.md` carries the
+  measured `sw.js` payload instead of "build-generated" in both table blocks. Gates: typecheck clean, **137 tests**
+  across 8 workspaces, `licenses:check` 11 dependencies, `large-files:check` (regenerated: `hub.css` 1310 lines),
+  `readers:check`, `build` — hub entry chunk **120.38 kB gzip** (the slice measures **1.66 kB gzip** on its own,
+  4.29 kB raw, built in isolation).
+- **A head that names the install identity.** Both `index.html` entries link `/manifest.webmanifest`, the SVG icon,
+  `/apple-touch-icon.png`, carry light/dark `theme-color` (`#2c6a43` / `#1d4c2f`) and the iOS/Android standalone
+  meta tags.
+
 ## 2026-11-25
 
 - **"Upload a folder" where there is no File System Access** (copy). Firefox and iOS get `<input webkitdirectory>`, which

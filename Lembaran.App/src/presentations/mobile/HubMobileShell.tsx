@@ -4,6 +4,8 @@ import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { SearchIcon } from '../component/icons';
 import { ClearRecents } from '../component/ClearRecents';
+import { InstallButton } from '../component/InstallButton';
+import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { MobileFolderList } from './MobileFolderList';
 import './hub-phone.css';
@@ -70,9 +72,12 @@ export function HubMobileShell({
         </label>
 
         <div className="hub-bar-actions">
+          <InstallButton />
           <ThemeToggle />
         </div>
       </header>
+
+      <UpdateBar />
 
       <div className="hub-tabs" role="tablist" aria-label="Sections">
         <button

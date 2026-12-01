@@ -7,6 +7,14 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
+- **Install it as an app.** Lembaran can be installed from the browser — the **Install** button in the
+  hub's bar, or *Share* → *Add to Home Screen* on an iPhone or iPad, where the bar says which two taps
+  to use. Installed, it opens in its own window with no address bar, from the home screen or the
+  desktop. It also **works offline**: the hub and every reader you have opened at least once reload
+  with no network, because the browser keeps a copy of the shell on this device. Documents are not
+  downloaded again — they are the copies Lembaran already kept, and nothing is uploaded. When a new
+  version is deployed, a bar offers **Reload** instead of replacing the page under your hands.
+
 - **PDF** — continuous scrolling, selectable text, find in document, zoom, a page rail, full screen, and
   highlights with notes that stay on this device. It also **edits**: rotate a page, delete a page, insert a
   blank one; draw with a pen, place a text box or an image on the page; then **save over the file you opened**,

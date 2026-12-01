@@ -5,6 +5,7 @@
 import { execSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SKIP = new Set(['Lembaran.App', 'Lembaran.UI']);
@@ -74,6 +75,64 @@ for (const [from, to] of served) {
 cpSync(join(ROOT, 'public', 'fonts'), join(DIST, 'fonts'), { recursive: true });
 expect('fonts/manifest.json', 'The font bundle');
 console.log('\n  license + notices copied to dist/, and the standard fonts to dist/fonts/');
+
+// ---- installable PWA -------------------------------------------------------------------------
+// The manifest and the icons come from `public/` with the hub build. The worker is generated last,
+// over the finished site, so it precaches the hub *and* every reader's entry document.
+expect('manifest.webmanifest', 'The web app manifest');
+for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
+  expect(icon, `The icon ${icon}`);
+}
+
+const { generateSW } = await import('workbox-build');
+const { count: precached, size: precachedBytes } = await generateSW({
+  globDirectory: DIST,
+  // The shell only: an entry document is what makes an offline reload land on a real page. Reader
+  // bundles, WASM and fonts are cached on first use instead, so installing does not download 20 MB.
+  globPatterns: ['index.html', '*/index.html', 'manifest.webmanifest', 'icons/*.{png,svg}', 'apple-touch-icon.png'],
+  swDest: join(DIST, 'sw.js'),
+  skipWaiting: true,
+  clientsClaim: true,
+  cleanupOutdatedCaches: true,
+  inlineWorkboxRuntime: true,
+  // `/pdf/?path=lembaran%2Fsources%2F…` is the same document as `/pdf/`: the query names an OPFS
+  // copy, not a different page, and an offline reload must still resolve to the cached entry.
+  ignoreURLParametersMatching: [/.*/],
+  runtimeCaching: [
+    {
+      urlPattern: /\/assets\/.*\.(?:js|css|mjs)$/,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'lembaran-code',
+        expiration: { maxEntries: 160, maxAgeSeconds: 60 * 60 * 24 * 30 },
+      },
+    },
+    {
+      urlPattern: /\/(?:pdfjs|cmaps|standard_fonts)\/.*\.(?:js|mjs|pfb|bcmap|ttf)$/,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'lembaran-engine',
+        expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+      },
+    },
+    {
+      urlPattern: /\.(?:wasm|woff2?|ttf)$/,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'lembaran-heavy',
+        expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 },
+      },
+    },
+  ],
+});
+expect('sw.js', 'The service worker');
+
+const sw = readFileSync(join(DIST, 'sw.js'));
+const swGzip = gzipSync(sw).length;
+console.log(
+  `\n  service worker: ${precached} precached file(s), ${(precachedBytes / 1024).toFixed(1)} kB, ` +
+    `sw.js ${(sw.length / 1024).toFixed(1)} kB raw / ${(swGzip / 1024).toFixed(1)} kB gzip`,
+);
 
 console.log(`\nSite assembled in dist/ in ${Math.round((Date.now() - started) / 100) / 10}s:`);
 console.log('  /            the hub');

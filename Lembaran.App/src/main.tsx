@@ -3,8 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { configureCloud } from '@lembaran/framework';
 import { ThemeProvider } from '@lembaran/ui';
 import '@lembaran/ui/theme.css';
+import { bootPwa } from './feature/install';
 import './presentations/hub.css';
 import { HubApp } from './App';
+
+// Before the first render: the browser may offer installation before React has mounted, and the
+// offering is only replayable if it was caught and kept.
+bootPwa();
 
 // OneDrive needs a client id: this build's, or one typed into the hub and kept on the device (see
 // `cloud/config.ts`). In development the fake drive is asked for with `?drive=fake`. Primed here because

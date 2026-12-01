@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lembaran">
+  <rect width="512" height="512" rx="97" fill="#2c6a43"/>
+  <path d="M154 118h136l68 68v208H154z" fill="#f2f8f1"/>
+  <path d="M290 118l68 68h-68z" fill="#1d4c2f"/>
+  <g fill="#2c6a43">
+    <rect x="180" y="222" width="148" height="14" rx="7"/>
+    <rect x="180" y="266" width="121" height="14" rx="7"/>
+    <rect x="180" y="310" width="86" height="14" rx="7"/>
+  </g>
+</svg>

@@ -7,6 +7,7 @@ export interface NoticeEntry {
 }
 
 export const notices: NoticeEntry[] = [
+  { name: '@azure/msal-browser', version: '5.30.0', license: 'MIT', url: 'https://github.com/AzureAD/microsoft-authentication-library-for-js' },
   { name: '@betteroffice/pptx', version: '0.5.1', license: 'Apache-2.0', url: 'https://github.com/openooxml/betteroffice' },
   { name: '@betteroffice/xlsx', version: '0.5.1', license: 'Apache-2.0', url: 'https://github.com/openooxml/betteroffice' },
   { name: 'comlink', version: '4.4.2', license: 'Apache-2.0', url: 'https://github.com/GoogleChromeLabs/comlink' },
@@ -17,6 +18,7 @@ export const notices: NoticeEntry[] = [
   { name: 'pdfjs-dist', version: '6.5.438', license: 'Apache-2.0', url: 'https://github.com/mozilla/pdf.js' },
   { name: 'react', version: '19.3.1', license: 'MIT', url: 'https://github.com/react/react' },
   { name: 'react-dom', version: '19.3.1', license: 'MIT', url: 'https://github.com/react/react' },
+  { name: 'workbox-build', version: '7.4.1', license: 'MIT', url: 'https://github.com/googlechrome/workbox' },
   { name: 'Carlito (Calibri substitute)', version: '1.104', license: 'OFL-1.1', url: 'https://github.com/googlefonts/carlito' },
   { name: 'Liberation Sans (Arial, Helvetica substitute)', version: '2.1.5', license: 'OFL-1.1', url: 'https://github.com/liberationfonts/liberation-fonts' },
   { name: 'Liberation Serif (Times New Roman, Times substitute)', version: '2.1.5', license: 'OFL-1.1', url: 'https://github.com/liberationfonts/liberation-fonts' },

@@ -52,6 +52,9 @@ it does not promise a capability the app does not have.
 | Native | mobile and desktop apps | web only, by decision — no Tauri, Electron or Capacitor |
 | Any browser | open a file from Google Drive, Dropbox, or a SharePoint *site* that is not a drive, keep it in sync, or save back to it | OneDrive is built; the seam takes another provider, but nothing else implements it yet |
 | Any browser | read a document from a drive account while Lembaran is off the network | the listing and the bytes come from Graph and nothing is cached for offline use; the OPFS copy of a file opened earlier still opens |
+| Any browser | open a reader offline on a device that has never loaded it | the service worker precaches only the shell (the hub and each reader's entry page, 13.4 kB); a reader's own bundle, pdf.js files and WASM are cached on first use, so a reader's **first** visit — and any engine it has not used — needs the network. After that it reloads with no network |
+| Firefox desktop, iOS | show an install button from Lembaran's own chrome | only Chromium fires `beforeinstallprompt`. Firefox has no installation path at all; iOS has one, but it lives in Safari's share sheet, so the bar shows *Share → Add to Home Screen* instead of a button that could not work |
+| Any browser | install an app that keeps its state across devices | OPFS, IndexedDB, recents, annotations and the bound folder are per-device, so a fresh install starts empty |
 | Any browser | offer OneDrive with no app registration | a client id exists only inside a Microsoft tenant, so someone has to create one; the hub asks for it once and keeps it on the device, and a build can carry it as `VITE_MS_CLIENT_ID` instead |
 | Firefox, iOS Safari | keep a bound folder between sessions | no directory-handle API; the folder is picked with `<input webkitdirectory>` and the listing is gone after a reload, which the panel says in place. Subfolders are still listed there, because the input walks the tree |
 | All formats | list a subtree deeper than 8 levels, or more than 300 files in a bound folder | the walk is deliberately shallow and capped: a launcher shows a document library, not a disk. Both limits are constants in `Lembaran/src/folders/entries.ts` |
@@ -61,4 +64,5 @@ it does not promise a capability the app does not have.
 | Area | Cannot do yet | Why |
 | --- | --- | --- |
 | Tests | no cross-app e2e | arrives with the assembly chunk (E) |
-| Weight | no size budget that fails a build | the GitHub Actions workflow runs the gates on every push and PR, but no budget is enforced yet |
+| Tests | no automated install or offline test | `manifest.test.ts` checks the install identity and icon sizes, and the worker is proven by hand against `vite preview` (registration, caches, offline reload). A browser automation session suppresses `beforeinstallprompt`, so a real prompt cannot be asserted headlessly yet |
+| Weight | no size budget that fails a build | the GitHub Actions workflow runs the gates on every push and PR, but no budget is enforced yet. The hub entry chunk is **120.4 kB gzip**, 0.4 kB past the intended 120 kB, and the install slice is 1.66 kB of it |

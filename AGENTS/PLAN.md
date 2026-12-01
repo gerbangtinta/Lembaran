@@ -62,8 +62,13 @@ Rule: the framework supplies what every reader needs and nothing any reader draw
       component — it is the platform layer only.
 - [ ] Error boundary and progress events.
 - [x] `_headers` with COOP/COEP for the static host.
-- [ ] Workbox service worker, precache manifest, install prompt, update flow, and a single-threaded
-      fallback when `SharedArrayBuffer` is unavailable.
+- [x] Workbox service worker generated over the finished `dist/`, a precache manifest covering the hub
+      and every reader entry document, an install button driven by `beforeinstallprompt` (share-sheet
+      wording on iOS), and a "new version" reload bar. `sw.js` 21.7 kB raw / **7.6 kB gzip**, 12
+      precached documents, 13.4 kB.
+- [ ] Single-threaded fallback when `SharedArrayBuffer` is unavailable. Split out of the item above
+      because it ships no code yet: the readers run single-threaded, but a host that drops COOP/COEP
+      has not been exercised end to end.
 
 ## C. The hub is the dev surface
 

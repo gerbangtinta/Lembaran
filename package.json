@@ -20,6 +20,7 @@
     "large-files:check": "node scripts/large-files.mjs --check",
     "licenses:check": "node scripts/licenses-check.mjs",
     "notices": "node scripts/gen-notices.mjs",
+    "icons": "node scripts/make-icons.mjs",
     "gates": "npm run typecheck && npm run test && npm run licenses:check && npm run large-files:check && npm run readers:check && npm run build"
   },
   "dependencies": {
@@ -34,6 +35,7 @@
     "jszip": "^3.10.2",
     "typescript": "^5.9.3",
     "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "workbox-build": "^7.4.1"
   }
 }

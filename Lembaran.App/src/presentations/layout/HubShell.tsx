@@ -3,6 +3,8 @@ import { ThemeToggle, useAppScale } from '@lembaran/ui';
 import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { ClearRecents } from '../component/ClearRecents';
+import { InstallButton } from '../component/InstallButton';
+import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { FolderLibrary } from './FolderLibrary';
 
@@ -66,6 +68,7 @@ export function HubShell({
         </label>
 
         <div className="hub-bar-actions">
+          <InstallButton />
           {/* the scale is desk chrome: a phone has no Ctrl + scroll, and its bar carries none */}
           <button
             type="button"
@@ -79,6 +82,8 @@ export function HubShell({
           <ThemeToggle />
         </div>
       </header>
+
+      <UpdateBar />
 
       <main className="hub-main">
         <div className="hub-main-inner">

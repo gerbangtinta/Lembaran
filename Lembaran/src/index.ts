@@ -117,3 +117,5 @@ export {
   type FolderSearch,
   type FolderView,
 } from './folders';export { notices, ownLicense, type NoticeEntry } from './licenses/notices';
+
+export * from './docs/docx';

@@ -26,6 +26,12 @@ const LOCAL = new Set(
   ),
 );
 
+/**
+ * Installed as a dev dependency, but its runtime is inlined into the served `sw.js`, so its notice has
+ * to travel with the build even though `npm install --omit=dev` never installs it.
+ */
+const INLINED_DEV = new Set(['workbox-build']);
+
 function dependencies() {
   const names = new Set();
   for (const manifest of [join(ROOT, 'package.json'), ...workspaceFolders().map((w) => join(ROOT, w, 'package.json'))]) {
@@ -35,6 +41,9 @@ function dependencies() {
       for (const [name, range] of Object.entries(pkg[field] ?? {})) {
         if (!LOCAL.has(name) && !String(range).startsWith('file:')) names.add(name);
       }
+    }
+    for (const [name, range] of Object.entries(pkg.devDependencies ?? {})) {
+      if (INLINED_DEV.has(name) && !String(range).startsWith('file:')) names.add(name);
     }
   }
   return [...names].sort();

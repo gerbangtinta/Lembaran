@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./adapter": "./src/adapter/types.ts"
+    "./adapter": "./src/adapter/types.ts",
+    "./docs": "./src/docs/docx.ts"
   },
   "dependencies": {
     "@azure/msal-browser": "5.30.0",

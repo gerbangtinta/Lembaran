@@ -18,8 +18,15 @@ npm run licenses:check # records, texts, copyleft gate
 npm run readers        # regenerate the hub's reader registry from the projects on disk
 npm run large-files    # regenerate AGENTS/LARGEFILES.md; :check fails when stale
 npm run notices        # regenerate THIRD-PARTY-NOTICES.md and the in-app list
+npm run icons          # redraw public/icons/* and apple-touch-icon.png (no image library)
 npm run gates          # all of the above
 ```
+
+Measured 2026-12-01 from `npm run build`: hub entry chunk **120.4 kB gzip** + 5.9 kB CSS, service
+worker **7.6 kB gzip** (`sw.js` 21.7 kB raw, 12 precached shell documents / 13.4 kB), in **16 s** for
+the whole site. The install slice measures **1.66 kB gzip** on its own — so the entry chunk now sits
+0.4 kB past the 120 kB budget, with this change the one that carried it over: trimming it or raising
+the budget is a C-item decision, not something to hide in a rounding.
 
 Measured 2026-11-24 from `npm run build`: hub **99.7 kB gzip** (budget 120), PDF reader
 **234.3 kB gzip** plus a 372 kB gzip pdf.js worker, CSV reader **106.7 kB gzip**, Word reader
@@ -44,6 +51,11 @@ http://localhost:5173/pdf/   the PDF reader (302 → /Lembaran.Pdf/index.html)
 The root `index.html` is a development entry only; it renders the hub so `/` is the same address it has in
 production. A reader also has a short link in dev — `/<slug>/` redirects to its project folder — because
 Vite still serves the real paths underneath.
+
+The **service worker is not registered in development** (`import.meta.env.PROD` is false), because Vite's
+module graph changes on every edit and a worker holding yesterday's modules looks like a broken build. To
+test installation and offline, build and serve the real thing:
+`npm run build; npx vite preview --config Lembaran.App/vite.config.ts --port 4173`.
 
 Starting a plain `vite` inside one project serves only that folder, and the hub's iframe will report
 "this reader did not start" — that is the signal you are on the wrong server, not a reader bug.
@@ -268,6 +280,29 @@ listed, so it can only produce what is already on screen; on Firefox the `webkit
 every file at pick time and cannot see the disk again at all. The listing is re-read when the folder is
 bound, when permission is granted again, and on reload — three moments that actually change something.
 
+## Install and offline
+
+- The install identity lives in `public/manifest.webmanifest` (`id`, `start_url` and `scope` all `/`): the hub
+  at `/` is the app, and every reader at `/<slug>/` is inside its scope. Icons come from
+  `scripts/make-icons.mjs` — accent `#2c6a43`, a paper sheet with a folded corner — written as PNG through
+  `zlib`, plus an SVG for the tab.
+- The worker is generated **last** in `scripts/build-all.mjs`, by `workbox-build`, over the finished `dist/`.
+  It precaches the **shell only** — hub `index.html`, each reader's `index.html`, the manifest and the icons
+  (12 files, 13.4 kB) — because installing must not download the readers' engines. JS/CSS (`lembaran-code`),
+  pdf.js assets (`lembaran-engine`), WASM and fonts (`lembaran-heavy`) are `CacheFirst` on first use, 30 days,
+  bounded. So: the hub reloads offline always; a reader reloads offline **after it has been opened once**.
+- `ignoreURLParametersMatching: [/.*/]` makes `/pdf/?path=…&name=…` resolve to the precached `/pdf/index.html`.
+  Without it the query string would miss the precache and an offline navigation to an opened document would 404.
+- Updates are `skipWaiting` + `clientsClaim`, so the new worker takes over without a dialog; the page keeps
+  its old code until the user acts. `feature/install/store.ts` listens for `controllerchange` and only raises
+  the bar when a controller existed **before** this load — otherwise a first install would announce an update.
+- `beforeinstallprompt` is captured once and replayed by our own **Install** button; it can only be used once.
+  iOS has no such event, so the bar shows *Share → Add to Home Screen* instead; `installHint()` is the only
+  place a platform is named.
+- `public/_headers` carries `manifest-src 'self'`, `worker-src 'self'`, `Cache-Control: no-cache` for `sw.js`
+  and `application/manifest+json` for the manifest. A host that drops `_headers` still serves the app, but a
+  cached `sw.js` is a cached app — keep the no-cache rule.
+
 ## Deploy
 
 GitHub Actions builds, Cloudflare Pages only hosts — no build minutes spent on the host side.
@@ -369,6 +404,12 @@ live beside it, so a read-only reader can still take notes.
 
 ## Traps
 
+- **`beforeinstallprompt` does not fire in an automation-controlled browser.** Chrome's prompt is suppressed
+  when the session is driven by DevTools, so a headless check sees no Install button and still reports
+  `Page.getInstallabilityErrors` empty. Prove the button by dispatching the event by hand, not by waiting.
+- **The player that decides offline is `sw.js`, so a stale worker looks like a stale app.** In development
+  there is no worker at all; in production, `Cache-Control: no-cache` on `/sw.js` plus `cleanupOutdatedCaches`
+  is what keeps a deploy from being held back by yesterday's precache.
 - **A hook after an early return is a crash, not a warning.** Wiring the PDF save handler placed a `useCallback`
   below `if (!current) return …`; React then rendered one more hook than the previous render and the whole reader
   unmounted ("Rendered more hooks than during the previous render"). Every hook — including callbacks that only
