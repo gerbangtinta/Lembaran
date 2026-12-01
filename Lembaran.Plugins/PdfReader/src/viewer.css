@@ -1,0 +1,86 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--lb-bg, #0b1015);
+  color: var(--lb-text, #e6edf3);
+  font: 13px/1.4 var(--lb-font, system-ui, sans-serif);
+}
+
+.cv-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--lb-bg, #0b1015);
+  color: var(--lb-text, #e6edf3);
+}
+
+.cv-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--lb-surface, #131b23);
+  border-bottom: 1px solid var(--lb-border, #24303a);
+}
+
+.cv-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--lb-border, #24303a);
+  border-radius: var(--lb-radius, 6px);
+  background: var(--lb-surface-2, #1a242e);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cv-btn:hover:not(:disabled) {
+  border-color: var(--lb-accent, #4da3ff);
+}
+
+.cv-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cv-page,
+.cv-zoom {
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--lb-text-dim, #9fb0c0);
+}
+
+.cv-spacer {
+  flex: 1;
+}
+
+.cv-stage {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+}
+
+.cv-page {
+  background: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+
+.cv-note {
+  margin: 24px 0;
+  color: var(--lb-text-dim, #9fb0c0);
+}

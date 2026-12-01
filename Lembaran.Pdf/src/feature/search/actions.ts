@@ -38,19 +38,3 @@ export async function searchDocument(
   }
   return hits;
 }
-
-export async function exportDocumentText(doc: PDFDocumentProxy): Promise<string> {
-  const pages: string[] = [];
-  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
-    const page = await doc.getPage(pageNumber);
-    const content = await page.getTextContent();
-    pages.push(
-      content.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join('')
-        .trim(),
-    );
-    page.cleanup();
-  }
-  return pages.join('\n\n');
-}

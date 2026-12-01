@@ -17,7 +17,7 @@ import type { TextPiece } from './feature/open';
 import { rekeyAnnotations } from './storage/annotations';
 import { useFullscreen } from '@lembaran/ui';
 import { openFromDisk, usePdfDocument } from './feature/open';
-import { exportDocumentText, searchDocument, useSearch } from './feature/search';
+import { exportDocumentPages, exportDocumentText, searchDocument, useSearch } from './feature/search';
 import { useShortcuts } from './feature/shortcuts';
 import { nextZoom, previousZoom } from './feature/zoom';
 import type { PdfReaderApi } from './state/api';
@@ -441,6 +441,10 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
       goToPage: (next) => goTo(next),
       search: (query) => (doc ? searchDocument(doc, query) : Promise.resolve([])),
       exportText: () => (doc ? exportDocumentText(doc) : Promise.resolve('')),
+      exportPages: (options) =>
+        doc
+          ? exportDocumentPages(doc, options)
+          : Promise.reject(new Error('The reader is still opening.')),
     };
     return () => {
       apiRef.current = null;

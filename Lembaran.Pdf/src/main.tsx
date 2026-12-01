@@ -6,6 +6,8 @@ import '@lembaran/ui/theme.css';
 import '@lembaran/ui/shell.css';
 import './presentations/pdf.css';
 import { PdfApp } from './App';
+import { attachHostChannel } from './feature/host';
+import type { PdfReaderApi } from './state/api';
 
 // pdf.js fetches standard fonts and CMaps at runtime; both must be same-origin.
 const assetBase = import.meta.env.DEV ? '/node_modules/pdfjs-dist' : '/pdf/pdfjs';
@@ -25,13 +27,19 @@ configureCloud({
 
 const source = path ? { kind: 'opfs' as const, path, name, mime: 'application/pdf' } : null;
 
+// A host frames this page (Cendekia does) and asks for page-mapped text. Without `?host=` the page
+// behaves exactly as before: no channel, no listener, no api kept.
+const hosted = params.get('host') === 'cendekia';
+const hostApi: { current: PdfReaderApi | null } = { current: null };
+if (hosted) attachHostChannel(hostApi);
+
 const container = document.getElementById('root');
 if (!container) throw new Error('#root is missing from index.html');
 
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <PdfApp source={source} assetBase={assetBase} />
+      <PdfApp source={source} assetBase={assetBase} apiRef={hosted ? hostApi : undefined} />
     </ThemeProvider>
   </StrictMode>,
 );

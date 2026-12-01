@@ -1,0 +1,22 @@
+{
+  "name": "@cendekia/plugin-pdf",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@lembaran/framework": "*",
+    "@lembaran/pdf": "*",
+    "@lembaran/ui": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "*",
+    "vite": "*"
+  }
+}
