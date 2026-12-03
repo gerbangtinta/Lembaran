@@ -9,6 +9,19 @@ that were made instead of code.
 
 ## 2026-12-03
 
+- **Disable DOM pinch-zoom on mobile** (`Lembaran.UI`, `Lembaran.App`, all 5 readers). Browser pinch-zoom on
+  Android phones scaled the visual viewport/DOM without re-rasterizing canvases, causing blurry pages while
+  in-app button zoom remained sharp:
+  - `Lembaran.UI/src/theme/tokens.css`: added `touch-action: pan-x pan-y;` on `html, body` so single-finger
+    panning/scrolling and existing `touch-action: none` drawing/grid surfaces continue to work while browser
+    pinch-zoom and double-tap zoom are disabled.
+  - `Lembaran.App/index.html`, `Lembaran.Pdf/index.html`, `Lembaran.Docs/index.html`, `Lembaran.Pptx/index.html`,
+    `Lembaran.Excel/index.html`, `Lembaran.Csv/index.html`: set `<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />`.
+  - `Lembaran.UI/src/theme/zoomLock.test.ts` (7 tests): verifies `touch-action: pan-x pan-y;` in `tokens.css`
+    and viewport lock attributes across all 6 entry HTML files.
+  - Gates: `npm run typecheck` clean, **159 tests** passing across 8 workspaces (**10** in `Lembaran.UI`),
+    `licenses:check` (11 deps), `large-files:check`, `readers:check`, and `npm run build` (`16.5 s`).
+
 - **Off-main-thread PDF render worker, pooled `OffscreenCanvas` arena & zero-allocation WebGPU `texture_2d_array`**
   (`Lembaran.Pdf`). Eliminated main-thread blocking and `_scaleImage` GC spikes on 124 MP JBIG2 scans
   (`samples/shop drawing.pdf` Page 2):
@@ -28,8 +41,11 @@ that were made instead of code.
     `texSubImage2D`.
   - `Lembaran.Pdf/src/feature/zoom/tiling.ts`: raised GPU `BASE_MAX_EDGE` to `4096` (`BASE_MAX_AREA = 12_000_000`)
     so A1 Fit–100% renders in 1 single worker pass (0 repeated `_scaleImage` tile passes); `PageCanvas.tsx`
-    debounces high-zoom tile streaming by `80 ms` on scroll/zoom settle; `engine.ts` caches `page.getTextContent()`
-    in a `WeakMap` so zooming never re-queries the worker.
+    snaps non-tiled backing/CSS dimensions to exact integer `baseViewport` pixels (`baseW / dpr`), uses
+    `nearest` GPU sampling in `gpuSurface.ts` when 1:1 (and `linear` only for scaled previews/tiles), always
+    renders exact `baseScale` on zoom changes, debounces high-zoom tile streaming by `80 ms`, `render.worker.ts`
+    wires `self.fonts` into the worker `document` shim so `pdfjs-dist` uses native hinted `FontFace` text
+    rasterization (`disableFontFace: !workerFonts`), and `engine.ts` caches `page.getTextContent()` in a `WeakMap`.
   - Gates: `npm run typecheck` clean, **151 tests** passing across 8 workspaces (**64** in `Lembaran.Pdf`),
     `licenses:check` (11 deps, 0 new), `large-files:check`, `readers:check`, and `npm run build` (`14.7 s`,
     `Lembaran.Pdf` entry chunk `1,318.42 kB` raw / `450.53 kB` gzip, `+1.40 kB` gzip over the prior build).

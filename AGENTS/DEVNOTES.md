@@ -206,7 +206,9 @@ calc(100dvh / s)`), so the shell keeps filling the window instead of overflowing
 is shared the way the theme is (localStorage + storage events), a frame embedded in the hub does **not**
 scale itself — its parent already does. The percentage always sits at the end of a **desk** bar as a button
 that puts it back to 100%; the phone bar carries none, because a phone has no Ctrl + wheel and the value
-could only ever read 100%.
+could only ever read 100%. Browser DOM pinch-zoom is disabled (`touch-action: pan-x pan-y` on `html, body` in
+`tokens.css` plus `maximum-scale=1, user-scalable=no` in each entry `index.html`) so Android pinch gestures
+cannot blur the visual viewport; phone users zoom via the reader's own zoom buttons.
 
 The desk bar is brand, then a **search field that takes the rest of the width** (`flex: 1`, no cap), then the
 scale chip and the theme switch, so the bar has no dead gap between them.

@@ -6,10 +6,12 @@ import { PooledCanvasFactory } from './canvasPool';
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 // pdfjs-dist's display layer reads `document.baseURI` when validating same-origin
-// fetches for wasm/, cmaps/, and standard_fonts/ (even in an OffscreenCanvas worker).
+// fetches and `document.fonts` when registering embedded FontFaces for hinted text.
+const workerFonts = (self as unknown as { fonts?: FontFaceSet }).fonts;
 if (typeof globalThis.document === 'undefined') {
-  (globalThis as unknown as { document: { baseURI: string } }).document = {
+  (globalThis as unknown as { document: { baseURI: string; fonts?: FontFaceSet } }).document = {
     baseURI: self.location.href,
+    ...(workerFonts ? { fonts: workerFonts } : {}),
   };
 }
 
@@ -263,7 +265,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       cMapUrl: `${base}/cmaps/`,
       cMapPacked: true,
       wasmUrl: `${base}/wasm/`,
-      disableFontFace: true,
+      disableFontFace: !workerFonts,
       useSystemFonts: false,
       CanvasFactory: PooledCanvasFactory,
     });

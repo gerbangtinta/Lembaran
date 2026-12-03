@@ -7,6 +7,8 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
+- **Sharp zoom on phones.** Pinch-to-zoom in the browser is disabled on mobile so pinching does not blur the page; use the zoom buttons in the reader bar to resize pages crisply.
+
 - **Install it as an app.** Lembaran can be installed from the browser — the **Install** button in the
   hub's bar, or *Share* → *Add to Home Screen* on an iPhone or iPad, where the bar says which two taps
   to use. Installed, it opens in its own window with no address bar, from the home screen or the

@@ -1,14 +1,15 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../../../../');
+const SHOP_DRAWING = resolve(ROOT, 'samples/shop drawing.pdf');
 
 describe('samples/shop drawing.pdf (JBIG2 + uneven A4/A1 pages)', () => {
-  it('opens and decodes both pages cleanly when wasmUrl is provided', async () => {
-    const bytes = new Uint8Array(readFileSync(resolve(ROOT, 'samples/shop drawing.pdf')));
+  it.skipIf(!existsSync(SHOP_DRAWING))('opens and decodes both pages cleanly when wasmUrl is provided', async () => {
+    const bytes = new Uint8Array(readFileSync(SHOP_DRAWING));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const task = getDocument({

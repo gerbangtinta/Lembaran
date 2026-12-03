@@ -126,25 +126,34 @@ export function PageCanvas({
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const paper = page.getViewport({ scale: 1, rotation });
-        const cssW = paper.width * scale;
-        const cssH = paper.height * scale;
-        const backing = surfaceBackingSize(cssW, cssH, dpr);
+        const targetScale = scale * dpr;
+        const tiling = needsTiling(paper.width, paper.height, targetScale);
+        const baseScale = baseRenderScale(paper.width, paper.height, targetScale);
+        const baseViewport = page.getViewport({ scale: baseScale, rotation });
+        const baseW = Math.max(1, Math.floor(baseViewport.width));
+        const baseH = Math.max(1, Math.floor(baseViewport.height));
+
+        // When not tiling, snap backing store and CSS size to the exact integer baseViewport
+        // pixels (baseW / dpr) so texels map 1:1 to device pixels with zero resampling blur.
+        const cssW = tiling ? paper.width * scale : baseW / dpr;
+        const cssH = tiling ? paper.height * scale : baseH / dpr;
+        const backing = tiling ? surfaceBackingSize(cssW, cssH, dpr) : { width: baseW, height: baseH };
 
         surface.resize(backing.width, backing.height, cssW, cssH);
         surface.clearTiles();
 
-        const targetScale = scale * dpr;
-        const baseScale = baseRenderScale(paper.width, paper.height, targetScale);
         const baseKey = `${pageNumber}:${rotation}`;
         const cachedBase = baseCacheRef.current;
+        const exactBase =
+          cachedBase && cachedBase.key === baseKey && Math.abs(cachedBase.scale - baseScale) < 0.001;
 
-        // Reuse an already-uploaded base texture immediately at the new zoom so zooming never flashes blank.
-        if (cachedBase && cachedBase.key === baseKey && cachedBase.scale >= baseScale * 0.92) {
+        if (exactBase) {
           surface.render();
         } else {
-          const baseViewport = page.getViewport({ scale: baseScale, rotation });
-          const baseW = Math.max(1, Math.floor(baseViewport.width));
-          const baseH = Math.max(1, Math.floor(baseViewport.height));
+          // Draw any existing base texture immediately as a smooth preview while the exact render runs.
+          if (cachedBase && cachedBase.key === baseKey) {
+            surface.render();
+          }
           const job = renderer.render({
             priority: isPrimary ? 0 : 2,
             kind: 'base',
@@ -174,7 +183,7 @@ export function PageCanvas({
 
         // High-res GPU tiling: only when zoom exceeds the 4096px GPU base cap.
         // Debounced by TILE_SETTLE_MS so rapid wheel-zooming and fast scrolling never queue wasted tiles.
-        if (!needsTiling(paper.width, paper.height, targetScale)) return;
+        if (!tiling) return;
 
         const fullViewport = page.getViewport({ scale: targetScale, rotation });
         const fullW = Math.max(1, Math.floor(fullViewport.width));

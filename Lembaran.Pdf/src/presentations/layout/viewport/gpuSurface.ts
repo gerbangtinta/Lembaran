@@ -191,7 +191,8 @@ interface SharedWebGpu {
   format: string;
   basePipeline: WgpuRenderPipeline;
   tilePipeline: WgpuRenderPipeline;
-  sampler: unknown;
+  nearestSampler: unknown;
+  linearSampler: unknown;
 }
 
 let sharedGpuPromise: Promise<SharedWebGpu | null> | null = null;
@@ -223,7 +224,13 @@ function getSharedWebGpu(): Promise<SharedWebGpu | null> {
         primitive: { topology: 'triangle-list' },
       });
 
-      const sampler = device.createSampler({
+      const nearestSampler = device.createSampler({
+        magFilter: 'nearest',
+        minFilter: 'nearest',
+        addressModeU: 'clamp-to-edge',
+        addressModeV: 'clamp-to-edge',
+      });
+      const linearSampler = device.createSampler({
         magFilter: 'linear',
         minFilter: 'linear',
         addressModeU: 'clamp-to-edge',
@@ -233,7 +240,7 @@ function getSharedWebGpu(): Promise<SharedWebGpu | null> {
       void device.lost.then(() => {
         sharedGpuPromise = null;
       });
-      return { device, format, basePipeline, tilePipeline, sampler };
+      return { device, format, basePipeline, tilePipeline, nearestSampler, linearSampler };
     } catch {
       return null;
     }
@@ -268,7 +275,8 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
   let baseTex: WgpuTexture | null = null;
   let baseTexW = 0;
   let baseTexH = 0;
-  let baseBindGroup: unknown = null;
+  let baseBindGroupNearest: unknown = null;
+  let baseBindGroupLinear: unknown = null;
 
   // Lazily allocated 2D Texture Array + pre-allocated instance buffer & typed span
   let tileArray: WgpuTexture | null = null;
@@ -302,7 +310,7 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
       layout: shared.tilePipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: instanceBuf } },
-        { binding: 1, resource: shared.sampler },
+        { binding: 1, resource: shared.linearSampler },
         { binding: 2, resource: tileArray.createView({ dimension: '2d-array' }) },
       ],
     });
@@ -335,11 +343,19 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
         });
         baseTexW = width;
         baseTexH = height;
-        baseBindGroup = shared.device.createBindGroup({
+        const view = baseTex.createView();
+        baseBindGroupNearest = shared.device.createBindGroup({
           layout: shared.basePipeline.getBindGroupLayout(0),
           entries: [
-            { binding: 0, resource: shared.sampler },
-            { binding: 1, resource: baseTex.createView() },
+            { binding: 0, resource: shared.nearestSampler },
+            { binding: 1, resource: view },
+          ],
+        });
+        baseBindGroupLinear = shared.device.createBindGroup({
+          layout: shared.basePipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: shared.linearSampler },
+            { binding: 1, resource: view },
           ],
         });
       }
@@ -401,7 +417,7 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
     },
     hasTile: (key) => tiles.has(key),
     render() {
-      if (destroyed || (!baseBindGroup && tiles.size === 0)) return;
+      if (destroyed || (!baseBindGroupNearest && tiles.size === 0)) return;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           if (!configured) configure();
@@ -442,9 +458,11 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
               },
             ],
           });
-          if (baseBindGroup) {
+          const isOneToOne = baseTexW === canvas.width && baseTexH === canvas.height;
+          const activeBaseGroup = isOneToOne ? baseBindGroupNearest : baseBindGroupLinear;
+          if (activeBaseGroup) {
             pass.setPipeline(shared.basePipeline);
-            pass.setBindGroup(0, baseBindGroup);
+            pass.setBindGroup(0, activeBaseGroup);
             pass.draw(6);
           }
           if (count > 0 && tileBindGroup) {
@@ -465,7 +483,8 @@ function createWebGpuSurface(canvas: HTMLCanvasElement, shared: SharedWebGpu): G
       destroyed = true;
       baseTex?.destroy();
       baseTex = null;
-      baseBindGroup = null;
+      baseBindGroupNearest = null;
+      baseBindGroupLinear = null;
       tileArray?.destroy();
       tileArray = null;
       instanceBuf?.destroy();
@@ -657,8 +676,19 @@ function createWebGl2Surface(canvas: HTMLCanvasElement): GpuTileSurface | null {
       gl.bindVertexArray(vao);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(uTexLoc, 0);
-      if (base) drawEntry(base);
-      for (const entry of tiles.values()) drawEntry(entry);
+      if (base) {
+        const filter = base.w === canvas.width && base.h === canvas.height ? gl.NEAREST : gl.LINEAR;
+        gl.bindTexture(gl.TEXTURE_2D, base.texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        drawEntry(base);
+      }
+      for (const entry of tiles.values()) {
+        gl.bindTexture(gl.TEXTURE_2D, entry.texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        drawEntry(entry);
+      }
     },
     destroy() {
       if (destroyed) return;
