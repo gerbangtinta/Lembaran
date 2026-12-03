@@ -9,6 +9,42 @@ that were made instead of code.
 
 ## 2026-12-03
 
+- **Plugin `vite/client` TypeScript declarations** (`Lembaran.Plugins/PdfReader`, `DocxWriter`, 2026-12-04):
+  - `Lembaran.Plugins/PdfReader/tsconfig.json`, `Lembaran.Plugins/DocxWriter/tsconfig.json`: added
+    `"types": ["vite/client"]` so TypeScript resolves CSS side-effect imports (`ts(2882)`) and
+    `import.meta.env` (`ts(2339)`).
+  - Verified `npx tsc -p Lembaran.Plugins/PdfReader/tsconfig.json` and `npx tsc -p Lembaran.Plugins/DocxWriter/tsconfig.json`
+    exit `0`, plus `npm run gates` (**167 tests** passing, `dist/` built in `14 s`).
+
+- **Viewer-level document Rotate button & pro-style mobile PDF editor UI** (`Lembaran.Pdf`, 2026-12-04):
+  - `Lembaran.Pdf/src/App.tsx`, `PdfShell.tsx`, `PdfViewport.tsx`, `PdfToolbar.tsx`, `feature/edit/model.test.ts`
+    (+1 test): replaced `PageMenu` dropdown in `PdfToolbar` with a direct **Rotate** button (`viewRotation`
+    `0 | 90 | 180 | 270`, composed with per-page `rotation` via `rotateBy` in `PdfViewport`), rotating the
+    viewer without mutating `edits.plan.rotation` or marking the file dirty; `ThumbnailRail` per-page context
+    menu remains unchanged.
+  - `Lembaran.Pdf/src/presentations/mobile/PdfMobileShell.tsx` + `pdf-phone.css`: redesigned phone UI with
+    a compact header (`Pages` drawer, `PageBox`, `Undo`, `Save` + dirty dot, `Rotate`, `Search`, `More` sheet
+    with Open/Redo/Compress/Fit/Fullscreen/Theme), active tool banner with **Done** pill, and 5-action bottom
+    dock (`Draw`, `Text` tray, `Insert` tray, `Highlight`, `Zoom` tray) plus a slide-up `ThumbnailRail` drawer.
+  - Gates: `npm run typecheck` clean, **167 tests** passing across 8 workspaces (**69** in `Lembaran.Pdf`),
+    `licenses:check`, `large-files:check`, `readers:check`, and `npm run build` (`16.1 s`, `Lembaran.Pdf` entry
+    `1,330.68 kB` raw / `453.34 kB` gzip).
+
+- **In-place PDF text editor, Top Layer menus & Cache API preset mirror** (`Lembaran.Pdf`, 2026-12-04):
+  - `Lembaran.Pdf/src/presentations/layout/viewport/PageCanvas.tsx`, `EditLayer.tsx`, `App.tsx`, `pdf.css`:
+    clicking a run in `textEdit` mode now opens an inline `<input class="pdf-run-input">` directly on the
+    run's box (`Enter`/blur commits via `commitRun`, `Esc` cancels) instead of `TextDialog`; inline replacements
+    stay locked in `EditLayer` (non-draggable, no resize handles).
+  - `Lembaran.Pdf/src/presentations/ui/PdfToolbar.tsx`, `ThumbnailRail.tsx`, `pdf.css`: removed permanent
+    `z-index` values from `.pdf-menu-list.is-portal`, `.pdf-rail-menu`, and `.pdf-palette.is-portal`, and
+    promoted all three to the browser Top Layer via `document.body` portals + `popover="manual"` (`showPopover()`).
+  - `Lembaran.Pdf/src/storage/edits.ts` (+1 test in `edits.test.ts`): mirrors saved signature/stamp presets
+    and bytes to `caches.open('lembaran-presets-v1')` (`savePreset` / `deletePreset`) and restores from Cache
+    API in `listPresets` / `readBlob` when IndexedDB is empty.
+  - Gates: `npm run typecheck` clean, **166 tests** passing across 8 workspaces (**68** in `Lembaran.Pdf`),
+    `licenses:check`, `large-files:check` (updated `AGENTS/LARGEFILES.md`), `readers:check`, and `npm run build`
+    (`14.4 s`, `Lembaran.Pdf` entry `1,324.23 kB` raw / `452.25 kB` gzip).
+
 - **Blank-page attachments & full-height thumbnail aspect ratio** (`Lembaran.Pdf`, 2026-12-04):
   - `Lembaran.Pdf/src/storage/edits.ts`, `feature/edit/store.ts`, `App.tsx`, `PageCanvas.tsx`, `EditLayer.tsx`,
     `PdfViewport.tsx`, `feature/save/bake.ts` (+1 test in `bake.test.ts`): added optional `blankId` to `EditItem`

@@ -7,7 +7,9 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
-- **PDF editing polish.** Inline text replacements now sit at the exact position and baseline of the original text, toolbar dropdown menus always open above page layers and attachments, saved signatures and stamps reliably survive page reloads, and added blank pages accept attachments, text, and ink and display at full height in the page rail.
+- **Viewer-level Rotate & full mobile PDF editor.** A single **Rotate** button on both desktop and phone toolbars rotates the entire document view by 90° without modifying the saved PDF (per-page rotation stays in the thumbnail menu). On phones, a streamlined two-bar workspace now exposes drawing, text boxes, inline text editing, pictures, signatures/stamps, highlights, undo/redo, save, compress, search, zoom/fit, and a Pages drawer.
+
+- **PDF editing polish.** Editing text in a page now opens an inline editor right on the words instead of a popup box, toolbar menus and the highlight palette open in the browser top layer above attachments, saved signatures and stamps are mirrored in the browser cache so they survive reloads, and added blank pages accept attachments, text, and ink and display at full height in the page rail.
 
 - **Share files directly to Lembaran.** Once installed, Lembaran appears in Android's **Share** sheet for PDF, Word, PowerPoint, Excel, and CSV files and opens the matching reader directly instead of stopping at the launcher.
 

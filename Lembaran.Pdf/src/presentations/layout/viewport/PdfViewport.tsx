@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Surface } from '@lembaran/ui';
 import type { PDFDocumentProxy, PdfRenderClient } from '../../../feature/open';
 import type { AnnotationsState } from '../../../feature/annotate';
-import { displayBox, type DisplayPage } from '../../../feature/edit';
+import { displayBox, rotateBy, type DisplayPage, type Rotation } from '../../../feature/edit';
 import { fitZoom } from '../../../feature/zoom';
 import { offsetForPage, PAGE_ASPECT, pageAtOffset } from '../../../feature/paginate';
 import { EditLayer } from './EditLayer';
@@ -24,6 +24,7 @@ interface Props {
   doc: PDFDocumentProxy;
   renderer: PdfRenderClient;
   scale: number;
+  viewRotation?: Rotation;
   annotations: AnnotationsState;
   /** the sequence to draw: source pages in order, with deletions, rotations and blanks already applied */
   pages: readonly DisplayPage[];
@@ -37,7 +38,19 @@ interface Props {
 }
 
 /** Continuous, virtualized page list. Only pages near the viewport are drawn. */
-export function PdfViewport({ doc, renderer, scale, annotations, pages, edit, searchQuery, onPageChange, onFitScale, apiRef }: Props) {
+export function PdfViewport({
+  doc,
+  renderer,
+  scale,
+  viewRotation = 0,
+  annotations,
+  pages,
+  edit,
+  searchQuery,
+  onPageChange,
+  onFitScale,
+  apiRef,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<number, HTMLDivElement>());
   const frame = useRef(0);
@@ -148,9 +161,15 @@ export function PdfViewport({ doc, renderer, scale, annotations, pages, edit, se
 
   /** the paper a display position shows, once its source page has been measured */
   const paperOf = useCallback(
-    (entry: DisplayPage | undefined) =>
-      entry ? displayBox(entry, entry.source !== null ? boxes[entry.source] : undefined) : null,
-    [boxes],
+    (entry: DisplayPage | undefined) => {
+      if (!entry) return null;
+      const effective = rotateBy(entry.rotation, viewRotation);
+      return displayBox(
+        { ...entry, rotation: effective },
+        entry.source !== null ? boxes[entry.source] : undefined,
+      );
+    },
+    [boxes, viewRotation],
   );
   const firstPaper = useCallback(() => paperOf(pages[0]), [paperOf, pages]);
   const activePaper = useCallback(
@@ -215,6 +234,7 @@ export function PdfViewport({ doc, renderer, scale, annotations, pages, edit, se
             renderer={renderer}
             page={page}
             scale={scale}
+            viewRotation={viewRotation}
             baseWidth={baseWidth}
             box={page.source !== null ? boxes[page.source] : undefined}
             annotations={annotations}
@@ -236,6 +256,7 @@ interface SlotProps {
   renderer: PdfRenderClient;
   page: DisplayPage;
   scale: number;
+  viewRotation: Rotation;
   baseWidth: number;
   /** the page's own paper, in points, once measured */
   box?: { width: number; height: number };
@@ -254,6 +275,7 @@ function PageSlot({
   renderer,
   page,
   scale,
+  viewRotation,
   baseWidth,
   box,
   annotations,
@@ -267,7 +289,8 @@ function PageSlot({
   const ref = useRef<HTMLDivElement>(null);
   const display = page.display + 1;
   // a blank page carries its own size; a source page's paper turns with it, so a quarter turn is landscape
-  const paper = displayBox(page, box);
+  const effectiveRotation = rotateBy(page.rotation, viewRotation);
+  const paper = displayBox({ ...page, rotation: effectiveRotation }, box);
   const aspect = paper ? paper.height / paper.width : PAGE_ASPECT;
   const width = paper ? paper.width * scale : (baseWidth || 640) * scale;
 
@@ -325,7 +348,7 @@ function PageSlot({
           renderer={renderer}
           pageNumber={page.source}
           scale={scale}
-          rotation={page.rotation}
+          rotation={effectiveRotation}
           annotations={annotations}
           edit={edit}
           searchQuery={searchQuery}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocumentSource } from '@lembaran/framework';
 import { onZoomRequest, useIsMobile } from '@lembaran/ui';
 import { useAnnotations } from './feature/annotate';
-import { A4, sourceToDisplay, usePdfEdits } from './feature/edit';
+import { A4, rotateBy, sourceToDisplay, usePdfEdits, type Rotation } from './feature/edit';
 import { bakePdf, canOverwrite, forceSaveToDrive, reloadFromDrive, writePdf, SaveConflictError, type SaveOutcome } from './feature/save';
 import type { SaveChoice } from './presentations/ui/SaveDialog';
 import { SaveDialog } from './presentations/ui/SaveDialog';
@@ -86,6 +86,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
   const [opening, setOpening] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [railOpen, setRailOpen] = useState(true);
+  const [viewRotation, setViewRotation] = useState<Rotation>(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -162,6 +163,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
       setSelectedItem(null);
       setTextTarget(null);
       setEditTool('none');
+      setViewRotation(0);
       setCurrent({ kind: 'bytes', bytes: opened.bytes, name: opened.name, mime: 'application/pdf' });
     } catch (reason) {
       setLocalError(reason instanceof Error ? reason.message : String(reason));
@@ -803,6 +805,8 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
     onCompress: () => void openCompress(),
     canOverwrite: saveOver,
     onRotatePage: rotatePage,
+    viewRotation,
+    onRotateView: () => setViewRotation((currentRotation) => rotateBy(currentRotation, 90)),
     onDeletePage: deletePage,
     onInsertBlankPage: insertBlankPage,
     page,

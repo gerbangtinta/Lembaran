@@ -97,4 +97,12 @@ describe('page plan', () => {
     expect(clampDisplay(pages, 0)).toBe(1);
     expect(clampDisplay([], 4)).toBe(1);
   });
+
+  it('composes viewer-level rotation with per-page rotation without mutating the plan', () => {
+    const plan = rotateSourcePage(emptyPlan(2), 1, 90);
+    const [first, second] = displayPages(plan, 2);
+    expect(rotateBy(first!.rotation, 90)).toBe(180);
+    expect(rotateBy(second!.rotation, 90)).toBe(90);
+    expect(rotateBy(first!.rotation, 270)).toBe(0);
+  });
 });

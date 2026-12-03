@@ -1,22 +1,55 @@
-/* PDF phone only: header, hint, bar and the phone viewport padding. Imported by PdfMobileShell. */
+/* PDF phone only: minimal pro-app header, active tool banner, trays, pages drawer, and bottom dock. */
 
 .pdf-shell-phone .pdf-phone-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--lb-border);
   background: var(--lb-surface);
 }
 
-.pdf-phone-header .pdf-title {
-  flex: 1;
-  max-width: none;
+.pdf-phone-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
 }
 
-/* framed by the hub: no name to repeat, so the page box takes the left and the rest keeps to the right */
-.pdf-phone-header > .pdf-pagebox {
-  margin-right: auto;
+.pdf-phone-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lb-text);
+}
+
+.pdf-phone-icon:disabled {
+  opacity: 0.35;
+}
+
+.pdf-phone-icon.is-active {
+  background: color-mix(in srgb, var(--lb-accent) 16%, transparent);
+  color: var(--lb-accent);
+}
+
+.pdf-phone-icon.is-dirty {
+  color: var(--lb-accent);
+}
+
+.pdf-phone-dots {
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
 }
 
 .pdf-phone-sheet,
@@ -31,8 +64,27 @@
 .pdf-phone-hint {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+
+.pdf-phone-hint-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-phone-done {
+  min-height: 30px;
+  min-width: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lb-accent);
+  color: var(--lb-accent-contrast);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .pdf-swatches {
@@ -40,44 +92,148 @@
   gap: 6px;
 }
 
-.pdf-phone-bar {
+.pdf-phone-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pdf-phone-theme-row {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+  font-size: 13px;
+}
+
+.pdf-phone-tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--lb-border);
+  background: var(--lb-surface);
+}
+
+.pdf-phone-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--lb-border);
+  border-radius: 10px;
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.pdf-phone-pill.is-active {
+  border-color: var(--lb-accent);
+  background: color-mix(in srgb, var(--lb-accent) 16%, transparent);
+  color: var(--lb-accent);
+}
+
+.pdf-phone-pill:disabled {
+  opacity: 0.35;
+}
+
+.pdf-phone-zoom-val {
+  min-width: 48px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lb-text);
+}
+
+.pdf-phone-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--lb-border);
   background: var(--lb-surface);
 }
 
 .pdf-phonebtn {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
+  gap: 2px;
+  height: 48px;
+  min-width: 0;
   min-height: 44px;
-  padding: 0;
+  padding: 2px 4px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: var(--lb-text);
-}
-
-.pdf-phonebtn:hover:not(:disabled) {
-  background: var(--lb-surface-2);
+  font-size: 10.5px;
+  line-height: 1.1;
 }
 
 .pdf-phonebtn.is-active {
-  background: color-mix(in srgb, var(--lb-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--lb-accent) 16%, transparent);
   color: var(--lb-accent);
 }
 
 .pdf-phonebtn:disabled {
-  opacity: 0.3;
+  opacity: 0.35;
 }
 
 .pdf-shell-phone .pdf-viewport {
   padding: 12px 6px 20px;
+}
+
+.pdf-phone-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 35%);
+}
+
+.pdf-phone-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 75dvh;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  background: var(--lb-surface);
+  overflow: hidden;
+}
+
+.pdf-phone-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--lb-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pdf-phone-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pdf-phone-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }

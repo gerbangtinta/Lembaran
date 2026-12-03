@@ -305,10 +305,16 @@ bound, when permission is granted again, and on reload — three moments that ac
   and `application/manifest+json` for the manifest. A host that drops `_headers` still serves the app, but a
   cached `sw.js` is a cached app — keep the no-cache rule.
 - **PDF edit blobs & menus**: `Lembaran.Pdf/src/storage/edits.ts` stores `editDb.blobs` as `ArrayBuffer` bytes
-  (reconstructing `Blob` on read) so stamps/signatures survive reloads; `Menu.tsx` portals `.pdf-menu-list` to
-  `document.body` with `popover="manual"` so toolbar dropdowns never get trapped behind `.pdf-topbar`'s
-  stacking context. Items placed on added blank pages carry `blankId` (keyed separately from source-page numbers
-  in `feature/edit/store.ts` and `feature/save/bake.ts`) and render inside `PdfViewport`'s blank `PageSlot`.
+  (reconstructing `Blob` on read) and mirrors saved signature/stamp presets to `caches.open('lembaran-presets-v1')`
+  so they survive reloads; `Menu.tsx`, `ThumbnailRail.tsx`, and `PdfToolbar.tsx` portal `.pdf-menu-list`,
+  `.pdf-rail-menu`, and `.pdf-palette` to `document.body` with `popover="manual"` (Top Layer, no permanent
+  `z-index`) so menus always sit above page layers and attachments. Items placed on added blank pages carry
+  `blankId` (keyed separately from source-page numbers in `feature/edit/store.ts` and `feature/save/bake.ts`)
+  and render inside `PdfViewport`'s blank `PageSlot`. Viewer-level `viewRotation` (`0 | 90 | 180 | 270`) in
+  `App.tsx`/`PdfViewport.tsx` rotates the whole document view without mutating `PagePlan`, and `PdfMobileShell`
+  exposes all editing, save, rotate, and page-drawer controls in its own `mobile/` shell and `pdf-phone.css`.
+  Plugin packages (`Lembaran.Plugins/PdfReader`, `DocxWriter`) include `"types": ["vite/client"]` in their
+  `tsconfig.json` for CSS imports and `import.meta.env`.
 - **Share target (`POST /share`)**: `public/manifest.webmanifest` declares `share_target` for `.pdf`, `.docx`,
   `.pptx`, `.xlsx`/`.xlsm`, and `.csv`/`.tsv`; `public/share-sw.js` (imported by `sw.js` via `importScripts`)
   ingests the shared `File` into OPFS (`lembaran/sources/<sha256>.bin`) and redirects `303` directly to

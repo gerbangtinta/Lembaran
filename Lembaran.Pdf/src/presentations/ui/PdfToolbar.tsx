@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AnnotateTool, AnnotationColor } from '../../feature/annotate';
 import type { FullscreenState } from '@lembaran/ui';
+import type { Rotation } from '../../feature/edit';
 import { Icon, ThemeToggle } from '@lembaran/ui';
 import { IconButton } from '../library/IconButton';
 import { MenuButton, MenuItem } from './Menu';
-import { PageMenu } from './PageMenu';
 import type { EditTool } from '../layout/viewport/EditLayer';
 
 const COLORS: AnnotationColor[] = ['amber', 'green', 'blue', 'rose'];
@@ -41,6 +41,8 @@ export interface ToolbarProps {
   onCompress(): void;
   canOverwrite: boolean;
   onRotate(delta: 90 | -90): void;
+  viewRotation: Rotation;
+  onRotateView(): void;
   onDeletePage(): void;
   onInsertBlank(): void;
   onZoomIn(): void;
@@ -112,12 +114,12 @@ export function PdfToolbar(props: ToolbarProps) {
         <IconButton icon="compress" label="Compress and save" onClick={props.onCompress} />
         <IconButton icon="undo" label="Undo (Ctrl+Z)" onClick={props.onUndo} disabled={!props.canUndo} />
         <IconButton icon="redo" label="Redo (Ctrl+Y)" onClick={props.onRedo} disabled={!props.canRedo} />
-        <PageMenu
-          page={props.page}
-          canDelete={props.canDelete}
-          onRotate={props.onRotate}
-          onDelete={props.onDeletePage}
-          onInsertBlank={props.onInsertBlank}
+        <IconButton
+          icon="rotateRight"
+          label="Rotate document view (90°)"
+          onClick={props.onRotateView}
+          pressed={props.viewRotation !== 0}
+          active={props.viewRotation !== 0}
         />
       </div>
 

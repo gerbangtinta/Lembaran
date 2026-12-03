@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PDFDocumentProxy, PdfRenderClient } from '../../feature/open';
 import type { AnnotationsState } from '../../feature/annotate';
-import type { DisplayPage } from '../../feature/edit';
+import type { DisplayPage, Rotation } from '../../feature/edit';
 import { ReaderShell, type FullscreenState } from '@lembaran/ui';
 import type { SearchState } from '../../feature/search';
 import { ThumbnailRail } from '../component/ThumbnailRail';
@@ -49,6 +49,8 @@ export interface ShellProps {
   /** the original can be written at all: false means a copy is saved */
   canOverwrite: boolean;
   onRotatePage(delta: 90 | -90): void;
+  viewRotation: Rotation;
+  onRotateView(): void;
   onDeletePage(): void;
   /** `display` names the page the blank goes after; omitted means the page the reader is on */
   onInsertBlankPage(display?: number): void;
@@ -135,6 +137,8 @@ export function PdfShell(props: ShellProps) {
             onCompress={props.onCompress}
             canOverwrite={props.canOverwrite}
             onRotate={props.onRotatePage}
+            viewRotation={props.viewRotation}
+            onRotateView={props.onRotateView}
             onDeletePage={props.onDeletePage}
             onInsertBlank={props.onInsertBlankPage}
             onZoomIn={props.onZoomIn}
@@ -205,6 +209,7 @@ export function PdfShell(props: ShellProps) {
         doc={props.doc}
         renderer={props.renderer}
         scale={props.zoom}
+        viewRotation={props.viewRotation}
         annotations={props.annotations}
         pages={props.pages}
         edit={props.edit}
