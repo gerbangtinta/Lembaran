@@ -3,7 +3,7 @@ import { Surface } from '@lembaran/ui';
 import type { PDFDocumentProxy, PdfRenderClient } from '../../../feature/open';
 import type { AnnotationsState } from '../../../feature/annotate';
 import { displayBox, rotateBy, type DisplayPage, type Rotation } from '../../../feature/edit';
-import { fitZoom } from '../../../feature/zoom';
+import { fitZoom, pinchScrollOffset, pinchedScale, touchDistance, touchMidpoint } from '../../../feature/zoom';
 import { offsetForPage, PAGE_ASPECT, pageAtOffset } from '../../../feature/paginate';
 import { EditLayer } from './EditLayer';
 import { PageCanvas, type EditSurface } from './PageCanvas';
@@ -52,6 +52,7 @@ export function PdfViewport({
   apiRef,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<number, HTMLDivElement>());
   const frame = useRef(0);
   const pageWidth = useRef(0);
@@ -120,7 +121,92 @@ export function PdfViewport({
         frame.current = 0;
       }
     };
-  }, [onScroll]);
+  }, [onScroll, scale, viewRotation]);
+
+  // Two-finger pinch-to-zoom on the PDF viewport: previews smoothly with CSS transform and commits
+  // the clamped scale to the reader on finger lift so the canvas re-renders sharply without DOM zoom.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    let active: {
+      startDist: number;
+      startScale: number;
+      lastScale: number;
+      midX: number;
+      midY: number;
+    } | null = null;
+
+    const clearPreview = () => {
+      const container = pagesRef.current;
+      if (!container) return;
+      container.style.transform = '';
+      container.style.transformOrigin = '';
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      const a = event.touches[0];
+      const b = event.touches[1];
+      if (!a || !b) return;
+      const startDist = touchDistance(a, b);
+      if (startDist <= 0) return;
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const mid = touchMidpoint(a, b);
+      active = {
+        startDist,
+        startScale: scale,
+        lastScale: scale,
+        midX: mid.x - rect.left,
+        midY: mid.y - rect.top,
+      };
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (!active || event.touches.length !== 2) return;
+      const a = event.touches[0];
+      const b = event.touches[1];
+      if (!a || !b) return;
+      event.preventDefault();
+      const next = pinchedScale(active.startScale, active.startDist, touchDistance(a, b));
+      active.lastScale = next;
+      const ratio = next / active.startScale;
+      const container = pagesRef.current;
+      if (container) {
+        container.style.transformOrigin = `${element.scrollLeft + active.midX}px ${element.scrollTop + active.midY}px`;
+        container.style.transform = `scale(${ratio})`;
+      }
+    };
+
+    const commitPinch = () => {
+      if (!active) return;
+      const { startScale, lastScale, midX, midY } = active;
+      active = null;
+      clearPreview();
+      if (Math.abs(lastScale - startScale) <= 0.005) return;
+      const ratio = lastScale / startScale;
+      const prevLeft = element.scrollLeft;
+      const prevTop = element.scrollTop;
+      lastFit.current = null;
+      onFitScale(lastScale);
+      requestAnimationFrame(() => {
+        element.scrollLeft = pinchScrollOffset(prevLeft, midX, ratio);
+        element.scrollTop = pinchScrollOffset(prevTop, midY, ratio);
+      });
+    };
+
+    element.addEventListener('touchstart', onTouchStart, { passive: false });
+    element.addEventListener('touchmove', onTouchMove, { passive: false });
+    element.addEventListener('touchend', commitPinch);
+    element.addEventListener('touchcancel', commitPinch);
+    return () => {
+      clearPreview();
+      element.removeEventListener('touchstart', onTouchStart);
+      element.removeEventListener('touchmove', onTouchMove);
+      element.removeEventListener('touchend', commitPinch);
+      element.removeEventListener('touchcancel', commitPinch);
+    };
+  }, [onFitScale, scale]);
 
   // Fit to width once per document: a page wider than a phone must not open clipped.
   // The element can still be unmeasured on the first frame, so wait for a width.
@@ -226,7 +312,7 @@ export function PdfViewport({
 
   return (
     <div className="pdf-viewport" ref={scrollRef} onScroll={onScroll} tabIndex={0}>
-      <div className="pdf-pages">
+      <div className="pdf-pages" ref={pagesRef}>
         {pages.map((page) => (
           <PageSlot
             key={page.key}
@@ -240,7 +326,7 @@ export function PdfViewport({
             annotations={annotations}
             edit={edit}
             searchQuery={searchQuery}
-            active={Math.abs(page.display + 1 - anchor) <= 1}
+            active={Math.abs(page.display + 1 - anchor) <= 3}
             isPrimary={page.display + 1 === anchor}
             scrollContainerRef={scrollRef}
             onRegister={register}

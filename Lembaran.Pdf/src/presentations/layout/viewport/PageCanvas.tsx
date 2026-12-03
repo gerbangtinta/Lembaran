@@ -53,7 +53,7 @@ export interface EditSurface {
   select(id: string | null): void;
 }
 
-const TILE_SETTLE_MS = 80;
+const TILE_SETTLE_MS = 30;
 
 function isCancelledError(reason: unknown): boolean {
   return (
@@ -176,102 +176,102 @@ export function PageCanvas({
           surface.render();
         }
 
+        // High-res GPU tiling: schedule immediately after base render (before textPieces) so zooming
+        // on desktop paints crisp tiles without waiting for a scroll or text extraction.
+        if (tiling) {
+          const fullViewport = page.getViewport({ scale: targetScale, rotation });
+          const fullW = Math.max(1, Math.floor(fullViewport.width));
+          const fullH = Math.max(1, Math.floor(fullViewport.height));
+
+          const computeVisible = (): TileSpec[] => {
+            const el = canvasRef.current;
+            if (!el) return [];
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return [];
+            const scroller = scrollContainerRef?.current;
+            const view = scroller
+              ? scroller.getBoundingClientRect()
+              : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+            return visibleTiles(
+              fullW,
+              fullH,
+              {
+                left: (view.left - rect.left) / rect.width,
+                top: (view.top - rect.top) / rect.height,
+                right: (view.right - rect.left) / rect.width,
+                bottom: (view.bottom - rect.top) / rect.height,
+              },
+              TILE_PX,
+              0,
+            );
+          };
+
+          const renderVisibleTiles = async (batchId: number) => {
+            const needed = computeVisible().filter((tile) => !surface.hasTile(tile.key));
+            for (const tile of needed) {
+              if (cancelled || batchId !== tileBatchId) return;
+              const job = renderer.render({
+                priority: 1,
+                kind: 'tile',
+                pageNumber,
+                scale: targetScale,
+                rotation,
+                width: tile.width,
+                height: tile.height,
+                transform: [1, 0, 0, 1, -tile.x, -tile.y],
+              });
+              activeJob = job;
+              try {
+                const bitmap = await job.promise;
+                activeJob = null;
+                if (cancelled || batchId !== tileBatchId) {
+                  if (typeof ImageBitmap !== 'undefined' && bitmap instanceof ImageBitmap) bitmap.close();
+                  return;
+                }
+                surface.setTile(tile.key, tile, bitmap);
+                surface.render();
+              } catch (reason) {
+                activeJob = null;
+                if (isCancelledError(reason) || cancelled || batchId !== tileBatchId) return;
+                throw reason;
+              }
+            }
+          };
+
+          const scheduleTiles = () => {
+            if (cancelled) return;
+            if (settleTimer !== 0) window.clearTimeout(settleTimer);
+            tileBatchId += 1;
+            activeJob?.cancel();
+            const batchId = tileBatchId;
+            settleTimer = window.setTimeout(() => {
+              settleTimer = 0;
+              if (cancelled || batchId !== tileBatchId) return;
+              void renderVisibleTiles(batchId).catch((reason) => {
+                if (!cancelled && !isCancelledError(reason)) {
+                  setError(reason instanceof Error ? reason.message : String(reason));
+                }
+              });
+            }, TILE_SETTLE_MS);
+          };
+
+          const scroller = scrollContainerRef?.current;
+          if (scroller) {
+            scroller.addEventListener('scroll', scheduleTiles, { passive: true });
+            window.addEventListener('resize', scheduleTiles, { passive: true });
+            cleanupScroll = () => {
+              scroller.removeEventListener('scroll', scheduleTiles);
+              window.removeEventListener('resize', scheduleTiles);
+            };
+          }
+          scheduleTiles();
+        }
+
         // Update the invisible DOM text overlay (getTextContent is cached once per page in engine.ts).
         const pieces = await textPieces(page, scale, rotation);
         if (cancelled || !textRef.current) return;
         setRuns(pieces);
         paintTextLayer(textRef.current, pieces, { width: cssW, height: cssH });
-
-        // High-res GPU tiling: only when zoom exceeds the 4096px GPU base cap.
-        // Debounced by TILE_SETTLE_MS so rapid wheel-zooming and fast scrolling never queue wasted tiles.
-        if (!tiling) return;
-
-        const fullViewport = page.getViewport({ scale: targetScale, rotation });
-        const fullW = Math.max(1, Math.floor(fullViewport.width));
-        const fullH = Math.max(1, Math.floor(fullViewport.height));
-
-        const computeVisible = (): TileSpec[] => {
-          const el = canvasRef.current;
-          if (!el) return [];
-          const rect = el.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return [];
-          const scroller = scrollContainerRef?.current;
-          const view = scroller
-            ? scroller.getBoundingClientRect()
-            : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-          return visibleTiles(
-            fullW,
-            fullH,
-            {
-              left: (view.left - rect.left) / rect.width,
-              top: (view.top - rect.top) / rect.height,
-              right: (view.right - rect.left) / rect.width,
-              bottom: (view.bottom - rect.top) / rect.height,
-            },
-            TILE_PX,
-            0,
-          );
-        };
-
-        const renderVisibleTiles = async (batchId: number) => {
-          const needed = computeVisible().filter((tile) => !surface.hasTile(tile.key));
-          for (const tile of needed) {
-            if (cancelled || batchId !== tileBatchId) return;
-            const job = renderer.render({
-              priority: 1,
-              kind: 'tile',
-              pageNumber,
-              scale: targetScale,
-              rotation,
-              width: tile.width,
-              height: tile.height,
-              transform: [1, 0, 0, 1, -tile.x, -tile.y],
-            });
-            activeJob = job;
-            try {
-              const bitmap = await job.promise;
-              activeJob = null;
-              if (cancelled || batchId !== tileBatchId) {
-                if (typeof ImageBitmap !== 'undefined' && bitmap instanceof ImageBitmap) bitmap.close();
-                return;
-              }
-              surface.setTile(tile.key, tile, bitmap);
-              surface.render();
-            } catch (reason) {
-              activeJob = null;
-              if (isCancelledError(reason) || cancelled || batchId !== tileBatchId) return;
-              throw reason;
-            }
-          }
-        };
-
-        const scheduleTiles = () => {
-          if (cancelled) return;
-          if (settleTimer !== 0) window.clearTimeout(settleTimer);
-          tileBatchId += 1;
-          activeJob?.cancel();
-          const batchId = tileBatchId;
-          settleTimer = window.setTimeout(() => {
-            settleTimer = 0;
-            if (cancelled || batchId !== tileBatchId) return;
-            void renderVisibleTiles(batchId).catch((reason) => {
-              if (!cancelled && !isCancelledError(reason)) {
-                setError(reason instanceof Error ? reason.message : String(reason));
-              }
-            });
-          }, TILE_SETTLE_MS);
-        };
-
-        const scroller = scrollContainerRef?.current;
-        if (scroller) {
-          scroller.addEventListener('scroll', scheduleTiles, { passive: true });
-          window.addEventListener('resize', scheduleTiles, { passive: true });
-          cleanupScroll = () => {
-            scroller.removeEventListener('scroll', scheduleTiles);
-            window.removeEventListener('resize', scheduleTiles);
-          };
-        }
-        scheduleTiles();
       } catch (reason) {
         if (cancelled || isCancelledError(reason)) return;
         setError(reason instanceof Error ? reason.message : String(reason));

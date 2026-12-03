@@ -9,6 +9,23 @@ that were made instead of code.
 
 ## 2026-12-03
 
+- **In-app PDF pinch zoom, immediate post-zoom tile render & wider page window** (`Lembaran.UI`, `Lembaran.Pdf`, 2026-12-04):
+  - `Lembaran.UI/src/theme/appScale.ts`: added non-passive `touchstart` / `touchmove` (`touches.length > 1`)
+    and `gesturestart` / `gesturechange` `preventDefault()` guards in `installAppScale()` to block browser-level
+    pinch-zoom across the hub and framed readers.
+  - `Lembaran.Pdf/src/feature/zoom/pinch.ts` (+ `pinch.test.ts`, 3 tests), `PdfViewport.tsx`, `pdf.css`:
+    added `touch-action: pan-x pan-y;` on `.pdf-viewport` and two-finger pinch-to-zoom on `PdfViewport` (live
+    CSS transform preview around the pinch midpoint, committing clamped `onFitScale` and scroll-anchor offset
+    on finger lift); widened the active page window from `<= 1` to `<= 3` around `anchor` so mobile scrolling
+    shows pre-rendered pages immediately without blank delay; recomputed `anchor` whenever `scale` or
+    `viewRotation` changes.
+  - `Lembaran.Pdf/src/presentations/layout/viewport/PageCanvas.tsx`: scheduled high-res GPU tiles immediately
+    after `surface.render()` (before `textPieces`, with `TILE_SETTLE_MS = 30`) so desktop zoom renders tiles
+    without waiting for a scroll.
+  - Gates: `npm run typecheck` clean, **170 tests** passing across 8 workspaces (**72** in `Lembaran.Pdf`),
+    `licenses:check`, `large-files:check` (updated `AGENTS/LARGEFILES.md`), `readers:check`, and `npm run build`
+    (`16.5 s`, `Lembaran.Pdf` entry `1,332.79 kB` raw / `453.91 kB` gzip).
+
 - **Plugin `vite/client` TypeScript declarations** (`Lembaran.Plugins/PdfReader`, `DocxWriter`, 2026-12-04):
   - `Lembaran.Plugins/PdfReader/tsconfig.json`, `Lembaran.Plugins/DocxWriter/tsconfig.json`: added
     `"types": ["vite/client"]` so TypeScript resolves CSS side-effect imports (`ts(2882)`) and

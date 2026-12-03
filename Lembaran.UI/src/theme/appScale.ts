@@ -150,11 +150,28 @@ export function installAppScale(): () => void {
     emit();
   };
 
+  const onTouch = (event: TouchEvent) => {
+    // prevent browser-level pinch zoom on mobile; readers handle multi-touch pinch on their own canvas
+    if (event.touches.length > 1) event.preventDefault();
+  };
+
+  const onGesture = (event: Event) => {
+    event.preventDefault();
+  };
+
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('storage', onStorage);
+  document.addEventListener('touchstart', onTouch, { passive: false });
+  document.addEventListener('touchmove', onTouch, { passive: false });
+  document.addEventListener('gesturestart', onGesture, { passive: false });
+  document.addEventListener('gesturechange', onGesture, { passive: false });
   return () => {
     window.removeEventListener('wheel', onWheel);
     window.removeEventListener('storage', onStorage);
+    document.removeEventListener('touchstart', onTouch);
+    document.removeEventListener('touchmove', onTouch);
+    document.removeEventListener('gesturestart', onGesture);
+    document.removeEventListener('gesturechange', onGesture);
     installed = false;
   };
 }

@@ -8,6 +8,7 @@ export {
   ZOOM_MIN,
   ZOOM_STEPS,
 } from './store';
+export { pinchScrollOffset, pinchedScale, touchDistance, touchMidpoint, type TouchPoint } from './pinch';
 export {
   BASE_MAX_AREA,
   BASE_MAX_EDGE,

@@ -198,8 +198,12 @@ A reader is framed, not re-skinned: `layout/HubShell` hands the document to `Rea
 reader's own toolbar, so the hub never repeats a title the reader already shows.
 
 `Ctrl`/`⌘` + wheel is a **document** zoom where a reader owns the view and the **app's** zoom in the hub:
-`Lembaran.UI/src/theme/appScale.ts` cancels the browser's own zoom, then either dispatches `lembaran:zoom`
-to a registered reader (`onZoomRequest`) or moves a stored app scale between 80% and 150%. A reader
+`Lembaran.UI/src/theme/appScale.ts` cancels the browser's own zoom (both `Ctrl`/`⌘` + wheel and multi-touch
+pinch / `gesture*` events), then either dispatches `lembaran:zoom` to a registered reader (`onZoomRequest`) or
+moves a stored app scale between 80% and 150%. In `Lembaran.Pdf`, `PdfViewport` handles two-finger pinch
+directly (previewing with CSS transform and committing clamped scale + anchored scroll on release), keeps
+`<= 3` pages around `anchor` mounted for immediate mobile scrolling, and `PageCanvas` schedules GPU tiles right
+after `surface.render()` so desktop zoom paints immediately. A reader
 re-lays the page at the new scale — the PDF canvas is re-rastered, so it stays sharp — while the app path
 puts the scale on `#root` as `zoom` with the viewport divided out (`width: calc(100vw / s); height:
 calc(100dvh / s)`), so the shell keeps filling the window instead of overflowing it. The app-scale preference
