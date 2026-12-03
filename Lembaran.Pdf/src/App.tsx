@@ -113,7 +113,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
   const viewportApi = useRef<PdfViewportApi | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
-  const { doc, loading, error } = usePdfDocument(bytes, assetBase);
+  const { doc, renderer, loading, error } = usePdfDocument(bytes, assetBase);
   const search = useSearch(doc);
   const annotations = useAnnotations(documentKey(current));
   const edits = usePdfEdits(documentKey(current), doc?.numPages ?? 0);
@@ -700,7 +700,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
     );
   }
 
-  if (!doc) {
+  if (!doc || !renderer) {
     return (
       <div className="pdf-loading">
         <span className="pdf-spinner" aria-hidden="true" />
@@ -711,6 +711,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
 
   const shellProps: ShellProps = {
     doc,
+    renderer,
     title: current.name,
     pages: edits.pages,
     displayOf: (source) => sourceToDisplay(edits.pages, source) + 1 || 1,

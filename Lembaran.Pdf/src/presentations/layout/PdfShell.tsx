@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from 'react';
-import type { PDFDocumentProxy } from '../../feature/open';
+import { useEffect, useState } from 'react';
+import type { PDFDocumentProxy, PdfRenderClient } from '../../feature/open';
 import type { AnnotationsState } from '../../feature/annotate';
 import type { DisplayPage } from '../../feature/edit';
 import { ReaderShell, type FullscreenState } from '@lembaran/ui';
@@ -14,6 +14,7 @@ import type { EditTool } from './viewport/EditLayer';
 
 export interface ShellProps {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   title: string;
   /** the sequence being drawn: deletions, rotations and blanks already applied */
   pages: readonly DisplayPage[];
@@ -78,22 +79,30 @@ export interface ShellProps {
 export function PdfShell(props: ShellProps) {
   const marked = new Set(props.annotations.byPage.keys());
   const [aspect, setAspect] = useState(0.77);
+  const [aspects, setAspects] = useState<Record<number, number>>({});
 
-  // every card takes the shape of page 1 instead of a number guessed here
+  // measure every source page's own aspect ratio so uneven pages (e.g. A4 + A1) keep their shape in the rail
   useEffect(() => {
     let cancelled = false;
-    void props.doc
-      .getPage(1)
-      .then((page) => {
-        if (cancelled) return;
+    const sources = [...new Set(props.pages.map((p) => p.source).filter((s): s is number => s !== null))];
+    void Promise.all(
+      sources.map(async (source) => {
+        const page = await props.doc.getPage(source).catch(() => null);
+        if (!page) return null;
         const viewport = page.getViewport({ scale: 1 });
-        setAspect(viewport.width / viewport.height);
-      })
-      .catch(() => undefined);
+        return [source, viewport.width / viewport.height] as const;
+      }),
+    ).then((pairs) => {
+      if (cancelled) return;
+      const next: Record<number, number> = {};
+      for (const pair of pairs) if (pair) next[pair[0]] = pair[1];
+      setAspects(next);
+      if (next[1]) setAspect(next[1]);
+    });
     return () => {
       cancelled = true;
     };
-  }, [props.doc]);
+  }, [props.doc, props.pages]);
 
   return (
     <ReaderShell
@@ -167,10 +176,12 @@ export function PdfShell(props: ShellProps) {
         !props.fullscreen.active && (
           <ThumbnailRail
             doc={props.doc}
+            renderer={props.renderer}
             pages={props.pages}
             page={props.page}
             marked={marked}
             aspect={aspect}
+            aspects={aspects}
             onSelect={props.onGoTo}
             onMove={props.onMovePage}
             onRotate={props.onRotatePageAt}
@@ -192,6 +203,7 @@ export function PdfShell(props: ShellProps) {
     >
       <PdfViewport
         doc={props.doc}
+        renderer={props.renderer}
         scale={props.zoom}
         annotations={props.annotations}
         pages={props.pages}

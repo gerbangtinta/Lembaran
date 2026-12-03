@@ -1,21 +1,24 @@
 import { PanelItem, RailThumb, SidePanel, type ThumbPainter } from '@lembaran/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { PDFDocumentProxy } from '../../feature/open';
+import type { PDFDocumentProxy, PdfRenderClient } from '../../feature/open';
 import type { DisplayPage } from '../../feature/edit';
 import { PAGE_ASPECT } from '../../feature/paginate';
 import { PageSwitch } from '../ui/PageSwitch';
 
 interface Props {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   /** the sequence the reader draws, so a deleted page has no card and a blank one has an empty card */
   pages: readonly DisplayPage[];
   /** 1-based display position */
   page: number;
   /** source pages carrying notes, for the dot on the rail */
   marked: ReadonlySet<number>;
-  /** width / height of page 1, so every card is the shape of the paper */
+  /** fallback width / height of page 1 when a page's own box has not been measured yet */
   aspect: number;
+  /** per-source-page aspect ratios (width / height at rotation 0), so uneven pages keep their shape */
+  aspects?: Readonly<Record<number, number>>;
   onSelect(page: number): void;
   /** reorder: the display position the dragged page was dropped on */
   onMove(from: number, to: number): void;
@@ -29,7 +32,7 @@ interface Props {
 const EAGER_PAGES = 60;
 
 /** Page rail. Each thumbnail renders only when it is near the rail's viewport. */
-export function ThumbnailRail({ doc, pages, page, marked, aspect, onSelect, onMove, onRotate, onInsertBlank, onDelete, canDelete }: Props) {
+export function ThumbnailRail({ doc, renderer, pages, page, marked, aspect, aspects, onSelect, onMove, onRotate, onInsertBlank, onDelete, canDelete }: Props) {
   const eager = pages.length <= EAGER_PAGES;
 
   const [menu, setMenu] = useState<{ page: number; x: number; y: number } | null>(null);
@@ -111,12 +114,13 @@ export function ThumbnailRail({ doc, pages, page, marked, aspect, onSelect, onMo
       {pages.map((entry) => {
         const display = entry.display + 1;
         const turned = entry.rotation === 90 || entry.rotation === 270;
+        const pageAspect = entry.source !== null ? (aspects?.[entry.source] ?? aspect) : aspect;
         const cardAspect =
           entry.source === null
             ? (entry.height ?? 1) / (entry.width ?? 1)
             : turned
-              ? 1 / aspect
-              : aspect;
+              ? 1 / pageAspect
+              : pageAspect;
         return (
           <div
             key={entry.key}
@@ -145,7 +149,7 @@ export function ThumbnailRail({ doc, pages, page, marked, aspect, onSelect, onMo
             {entry.source === null ? (
               <BlankThumb width={entry.width} height={entry.height} eager={eager} />
             ) : (
-              <PageThumb doc={doc} pageNumber={entry.source} rotation={entry.rotation} eager={eager} />
+              <PageThumb doc={doc} renderer={renderer} pageNumber={entry.source} rotation={entry.rotation} eager={eager} />
             )}
           </PanelItem>
           </div>
@@ -175,14 +179,16 @@ function BlankThumb({ width, height, eager }: { width?: number; height?: number;
   return <RailThumb paint={paint} eager={eager} />;
 }
 
-/** The rail owns the card and the lazy painting; pdf.js draws the pixels. */
+/** The rail owns the card and the lazy painting; the off-main-thread render worker draws at lowest priority. */
 function PageThumb({
   doc,
+  renderer,
   pageNumber,
   rotation,
   eager,
 }: {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   pageNumber: number;
   rotation: 0 | 90 | 180 | 270;
   eager: boolean;
@@ -190,22 +196,41 @@ function PageThumb({
   const paint = useCallback(
     async (canvas: HTMLCanvasElement, width: number, signal: AbortSignal) => {
       const page = await doc.getPage(pageNumber);
-      if (signal.aborted) {
-        page.cleanup();
-        return;
-      }
+      if (signal.aborted) return;
       const base = page.getViewport({ scale: 1, rotation });
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const viewport = page.getViewport({ scale: (width / base.width) * dpr, rotation });
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
+      const scale = (width / base.width) * dpr;
+      const viewport = page.getViewport({ scale, rotation });
+      const w = Math.max(1, Math.floor(viewport.width));
+      const h = Math.max(1, Math.floor(viewport.height));
+      canvas.width = w;
+      canvas.height = h;
       canvas.style.width = `${width}px`;
-      const render = page.render({ canvas, viewport });
-      signal.addEventListener('abort', () => render.cancel(), { once: true });
-      await render.promise.catch(() => undefined);
-      page.cleanup();
+
+      const job = renderer.render({
+        priority: 3,
+        kind: 'thumb',
+        pageNumber,
+        scale,
+        rotation,
+        width: w,
+        height: h,
+      });
+      signal.addEventListener('abort', () => job.cancel(), { once: true });
+      try {
+        const source = await job.promise;
+        if (signal.aborted) {
+          if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) source.close();
+          return;
+        }
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.drawImage(source, 0, 0, w, h);
+        if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) source.close();
+      } catch {
+        // cancelled or transient
+      }
     },
-    [doc, pageNumber, rotation],
+    [doc, renderer, pageNumber, rotation],
   );
 
   return <RailThumb paint={paint} eager={eager} />;

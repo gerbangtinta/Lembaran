@@ -68,6 +68,7 @@ export function PdfMobileShell(props: ShellProps) {
 
       <PdfViewport
         doc={props.doc}
+        renderer={props.renderer}
         scale={props.zoom}
         annotations={props.annotations}
         pages={props.pages}

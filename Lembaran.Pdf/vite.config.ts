@@ -14,8 +14,8 @@ function pdfjsDistDir(): string {
   }
 }
 
-// pdf.js fetches standard fonts and CMaps at runtime. They must be served from
-// our own origin: a CDN fetch would break the local-only promise.
+// pdf.js fetches standard fonts, CMaps, and WASM decoders (JBIG2, OpenJPEG, QCMS) at runtime.
+// All of them must be served from our own origin: a CDN fetch would break the local-only promise.
 function pdfjsAssets(): Plugin {
   return {
     name: 'lembaran-pdfjs-assets',
@@ -24,6 +24,7 @@ function pdfjsAssets(): Plugin {
       const out = resolve(import.meta.dirname, '../dist/pdf/pdfjs');
       await cp(resolve(pkg, 'standard_fonts'), resolve(out, 'standard_fonts'), { recursive: true });
       await cp(resolve(pkg, 'cmaps'), resolve(out, 'cmaps'), { recursive: true });
+      await cp(resolve(pkg, 'wasm'), resolve(out, 'wasm'), { recursive: true });
     },
   };
 }

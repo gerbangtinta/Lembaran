@@ -6,7 +6,7 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 export type { PDFDocumentProxy, PDFPageProxy };
 
 export interface OpenPdfOptions {
-  /** Same-origin base that holds `standard_fonts/` and `cmaps/`. Never a CDN. */
+  /** Same-origin base that holds `standard_fonts/`, `cmaps/`, and `wasm/`. Never a CDN. */
   assetBase: string;
 }
 
@@ -22,6 +22,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
     standardFontDataUrl: `${options.assetBase}/standard_fonts/`,
     cMapUrl: `${options.assetBase}/cmaps/`,
     cMapPacked: true,
+    wasmUrl: `${options.assetBase}/wasm/`,
   });
   const doc = await task.promise;
   return { doc, destroy: () => task.destroy() };
@@ -58,6 +59,18 @@ export interface TextPiece {
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
+/** Cache raw pdf.js text content once per page so zooming never re-queries the worker. */
+const textContentCache = new WeakMap<PDFPageProxy, ReturnType<PDFPageProxy['getTextContent']>>();
+
+function cachedTextContent(page: PDFPageProxy): ReturnType<PDFPageProxy['getTextContent']> {
+  let pending = textContentCache.get(page);
+  if (!pending) {
+    pending = page.getTextContent();
+    textContentCache.set(page, pending);
+  }
+  return pending;
+}
+
 /**
  * Turns a page's text content into absolutely positioned runs. Used for selection,
  * find-in-document, and for replacing a run; the canvas still draws the visible glyphs.
@@ -68,7 +81,7 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 export async function textPieces(page: PDFPageProxy, scale: number, rotation = 0): Promise<TextPiece[]> {
   const viewport = page.getViewport({ scale, rotation });
   const paper = page.getViewport({ scale: 1, rotation });
-  const content = await page.getTextContent();
+  const content = await cachedTextContent(page);
   return content.items.flatMap((item) => {
     if (!('str' in item) || item.str.length === 0) return [];
     const tx = Util.transform(viewport.transform, item.transform);

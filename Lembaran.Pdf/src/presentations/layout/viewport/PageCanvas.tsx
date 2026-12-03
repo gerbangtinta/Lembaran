@@ -1,15 +1,25 @@
 import { Surface } from '@lembaran/ui';
 import { useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy, TextPiece } from '../../../feature/open';
+import type { PDFDocumentProxy, PdfRenderClient, TextPiece } from '../../../feature/open';
 import { textPieces } from '../../../feature/open';
 import type { AnnotationsState } from '../../../feature/annotate';
+import {
+  TILE_PX,
+  baseRenderScale,
+  needsTiling,
+  surfaceBackingSize,
+  visibleTiles,
+  type TileSpec,
+} from '../../../feature/zoom';
 import { AnnotationLayer } from './AnnotationLayer';
 import { EditLayer, type EditTool, type ItemBox, type PendingPlacement } from './EditLayer';
 import type { EditItem, NewEditItem } from '../../../storage/edits';
+import { createGpuTileSurface, type GpuTileSurface } from './gpuSurface';
 import { paintTextLayer } from './TextLayer';
 
 interface Props {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   pageNumber: number;
   scale: number;
   annotations: AnnotationsState;
@@ -18,6 +28,10 @@ interface Props {
   edit: EditSurface;
   /** the find term: matching runs are marked so a hit can be seen, not just counted */
   searchQuery?: string;
+  /** true when this page is the currently visible page (gets Priority 0 ahead of neighbors) */
+  isPrimary?: boolean;
+  /** scroll container used to cull high-res GPU tiles to the visible region */
+  scrollContainerRef?: { current: HTMLDivElement | null };
 }
 
 /** What the placed items need from the reader, gathered so the page does not carry nine more props. */
@@ -39,53 +53,229 @@ export interface EditSurface {
   select(id: string | null): void;
 }
 
-/** One page: canvas for the glyphs, an overlaid text layer for selection, highlights above both. */
-export function PageCanvas({ doc, pageNumber, scale, annotations, rotation = 0, edit, searchQuery = '' }: Props) {
+const TILE_SETTLE_MS = 80;
+
+function isCancelledError(reason: unknown): boolean {
+  return (
+    typeof reason === 'object' &&
+    reason !== null &&
+    'name' in reason &&
+    (reason as { name?: unknown }).name === 'RenderingCancelledException'
+  );
+}
+
+/** One page: off-main-thread worker rasterization, WebGPU/WebGL2 tile compositor, DOM text overlay. */
+export function PageCanvas({
+  doc,
+  renderer,
+  pageNumber,
+  scale,
+  annotations,
+  rotation = 0,
+  edit,
+  searchQuery = '',
+  isPrimary = true,
+  scrollContainerRef,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<Promise<GpuTileSurface> | null>(null);
+  /** remembers the last base texture uploaded so zooming reuses it immediately without flashing blank */
+  const baseCacheRef = useRef<{ key: string; scale: number } | null>(null);
   /** the page's own runs, in the same normalised space a replacement is recorded in */
   const [runs, setRuns] = useState<TextPiece[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // Acquire one GPU tile surface per mounted page canvas and release its VRAM cleanly on unmount.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let disposed = false;
+    const promise = createGpuTileSurface(canvas);
+    surfaceRef.current = promise;
+    baseCacheRef.current = null;
+
+    return () => {
+      disposed = true;
+      surfaceRef.current = null;
+      baseCacheRef.current = null;
+      void promise.then((surface) => {
+        if (disposed) surface.destroy();
+      });
+    };
+  }, []);
+
+  // Render the capped base preview in the worker, update cached text layer, and stream visible GPU tiles.
   useEffect(() => {
     let cancelled = false;
-    let renderTask: { cancel(): void } | null = null;
+    let activeJob: { cancel(): void } | null = null;
+    let settleTimer = 0;
+    let tileBatchId = 0;
+    let cleanupScroll: (() => void) | null = null;
+
+    setError(null);
 
     void (async () => {
       try {
-        const page = await doc.getPage(pageNumber);
+        const surfacePromise = surfaceRef.current;
         const canvas = canvasRef.current;
-        if (cancelled || !canvas) return;
+        if (!surfacePromise || !canvas) return;
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale: scale * dpr, rotation });
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        canvas.style.width = `${viewport.width / dpr}px`;
-        canvas.style.height = `${viewport.height / dpr}px`;
-
-        const task = page.render({ canvas, viewport });
-        renderTask = task;
-        await task.promise;
+        const [surface, page] = await Promise.all([surfacePromise, doc.getPage(pageNumber)]);
         if (cancelled) return;
 
-        const cssSize = { width: viewport.width / dpr, height: viewport.height / dpr };
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const paper = page.getViewport({ scale: 1, rotation });
+        const cssW = paper.width * scale;
+        const cssH = paper.height * scale;
+        const backing = surfaceBackingSize(cssW, cssH, dpr);
+
+        surface.resize(backing.width, backing.height, cssW, cssH);
+        surface.clearTiles();
+
+        const targetScale = scale * dpr;
+        const baseScale = baseRenderScale(paper.width, paper.height, targetScale);
+        const baseKey = `${pageNumber}:${rotation}`;
+        const cachedBase = baseCacheRef.current;
+
+        // Reuse an already-uploaded base texture immediately at the new zoom so zooming never flashes blank.
+        if (cachedBase && cachedBase.key === baseKey && cachedBase.scale >= baseScale * 0.92) {
+          surface.render();
+        } else {
+          const baseViewport = page.getViewport({ scale: baseScale, rotation });
+          const baseW = Math.max(1, Math.floor(baseViewport.width));
+          const baseH = Math.max(1, Math.floor(baseViewport.height));
+          const job = renderer.render({
+            priority: isPrimary ? 0 : 2,
+            kind: 'base',
+            pageNumber,
+            scale: baseScale,
+            rotation,
+            width: baseW,
+            height: baseH,
+          });
+          activeJob = job;
+          const bitmap = await job.promise;
+          activeJob = null;
+          if (cancelled) {
+            if (typeof ImageBitmap !== 'undefined' && bitmap instanceof ImageBitmap) bitmap.close();
+            return;
+          }
+          surface.setBase(bitmap);
+          baseCacheRef.current = { key: baseKey, scale: baseScale };
+          surface.render();
+        }
+
+        // Update the invisible DOM text overlay (getTextContent is cached once per page in engine.ts).
         const pieces = await textPieces(page, scale, rotation);
         if (cancelled || !textRef.current) return;
         setRuns(pieces);
-        paintTextLayer(textRef.current, pieces, cssSize);
-        page.cleanup();
+        paintTextLayer(textRef.current, pieces, { width: cssW, height: cssH });
+
+        // High-res GPU tiling: only when zoom exceeds the 4096px GPU base cap.
+        // Debounced by TILE_SETTLE_MS so rapid wheel-zooming and fast scrolling never queue wasted tiles.
+        if (!needsTiling(paper.width, paper.height, targetScale)) return;
+
+        const fullViewport = page.getViewport({ scale: targetScale, rotation });
+        const fullW = Math.max(1, Math.floor(fullViewport.width));
+        const fullH = Math.max(1, Math.floor(fullViewport.height));
+
+        const computeVisible = (): TileSpec[] => {
+          const el = canvasRef.current;
+          if (!el) return [];
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return [];
+          const scroller = scrollContainerRef?.current;
+          const view = scroller
+            ? scroller.getBoundingClientRect()
+            : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+          return visibleTiles(
+            fullW,
+            fullH,
+            {
+              left: (view.left - rect.left) / rect.width,
+              top: (view.top - rect.top) / rect.height,
+              right: (view.right - rect.left) / rect.width,
+              bottom: (view.bottom - rect.top) / rect.height,
+            },
+            TILE_PX,
+            0,
+          );
+        };
+
+        const renderVisibleTiles = async (batchId: number) => {
+          const needed = computeVisible().filter((tile) => !surface.hasTile(tile.key));
+          for (const tile of needed) {
+            if (cancelled || batchId !== tileBatchId) return;
+            const job = renderer.render({
+              priority: 1,
+              kind: 'tile',
+              pageNumber,
+              scale: targetScale,
+              rotation,
+              width: tile.width,
+              height: tile.height,
+              transform: [1, 0, 0, 1, -tile.x, -tile.y],
+            });
+            activeJob = job;
+            try {
+              const bitmap = await job.promise;
+              activeJob = null;
+              if (cancelled || batchId !== tileBatchId) {
+                if (typeof ImageBitmap !== 'undefined' && bitmap instanceof ImageBitmap) bitmap.close();
+                return;
+              }
+              surface.setTile(tile.key, tile, bitmap);
+              surface.render();
+            } catch (reason) {
+              activeJob = null;
+              if (isCancelledError(reason) || cancelled || batchId !== tileBatchId) return;
+              throw reason;
+            }
+          }
+        };
+
+        const scheduleTiles = () => {
+          if (cancelled) return;
+          if (settleTimer !== 0) window.clearTimeout(settleTimer);
+          tileBatchId += 1;
+          activeJob?.cancel();
+          const batchId = tileBatchId;
+          settleTimer = window.setTimeout(() => {
+            settleTimer = 0;
+            if (cancelled || batchId !== tileBatchId) return;
+            void renderVisibleTiles(batchId).catch((reason) => {
+              if (!cancelled && !isCancelledError(reason)) {
+                setError(reason instanceof Error ? reason.message : String(reason));
+              }
+            });
+          }, TILE_SETTLE_MS);
+        };
+
+        const scroller = scrollContainerRef?.current;
+        if (scroller) {
+          scroller.addEventListener('scroll', scheduleTiles, { passive: true });
+          window.addEventListener('resize', scheduleTiles, { passive: true });
+          cleanupScroll = () => {
+            scroller.removeEventListener('scroll', scheduleTiles);
+            window.removeEventListener('resize', scheduleTiles);
+          };
+        }
+        scheduleTiles();
       } catch (reason) {
-        if (cancelled) return;
+        if (cancelled || isCancelledError(reason)) return;
         setError(reason instanceof Error ? reason.message : String(reason));
       }
     })();
 
     return () => {
       cancelled = true;
-      renderTask?.cancel();
+      tileBatchId += 1;
+      if (settleTimer !== 0) window.clearTimeout(settleTimer);
+      activeJob?.cancel();
+      cleanupScroll?.();
     };
-  }, [doc, pageNumber, scale, rotation]);
+  }, [doc, renderer, pageNumber, scale, rotation, isPrimary, scrollContainerRef]);
 
   const editingText = edit.tool === 'textEdit';
   const needle = searchQuery.trim().toLowerCase();
@@ -114,8 +304,6 @@ export function PageCanvas({ doc, pageNumber, scale, annotations, rotation = 0, 
           }}
         />
       ))}
-      {/* picking a run to replace uses the run's own box, which is also what the white patch will cover;
-          the invisible spans above are a selection layer, not a set of buttons */}
       {editingText && (
         <div className="pdf-run-layer">
           {runs.map((run, index) => (

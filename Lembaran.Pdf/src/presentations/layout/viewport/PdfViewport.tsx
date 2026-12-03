@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Surface } from '@lembaran/ui';
-import type { PDFDocumentProxy } from '../../../feature/open';
+import type { PDFDocumentProxy, PdfRenderClient } from '../../../feature/open';
 import type { AnnotationsState } from '../../../feature/annotate';
 import { displayBox, type DisplayPage } from '../../../feature/edit';
 import { fitZoom } from '../../../feature/zoom';
@@ -21,6 +21,7 @@ export interface PdfViewportApi {
 
 interface Props {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   scale: number;
   annotations: AnnotationsState;
   /** the sequence to draw: source pages in order, with deletions, rotations and blanks already applied */
@@ -35,7 +36,7 @@ interface Props {
 }
 
 /** Continuous, virtualized page list. Only pages near the viewport are drawn. */
-export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery, onPageChange, onFitScale, apiRef }: Props) {
+export function PdfViewport({ doc, renderer, scale, annotations, pages, edit, searchQuery, onPageChange, onFitScale, apiRef }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<number, HTMLDivElement>());
   const frame = useRef(0);
@@ -59,7 +60,6 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
         const page = await doc.getPage(source).catch(() => null);
         if (!page) return null;
         const box = page.getViewport({ scale: 1, rotation: 0 });
-        page.cleanup();
         return [source, { width: box.width, height: box.height }] as const;
       }),
     ).then((pairs) => {
@@ -128,7 +128,6 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
       const page = await doc.getPage(1);
       if (cancelled) return;
       const width = page.getViewport({ scale: 1 }).width;
-      page.cleanup();
       if (width > 0) {
         pageWidth.current = width;
         setBaseWidth(width);
@@ -153,6 +152,10 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
     [boxes],
   );
   const firstPaper = useCallback(() => paperOf(pages[0]), [paperOf, pages]);
+  const activePaper = useCallback(
+    (display: number) => paperOf(pages[display - 1]) ?? firstPaper(),
+    [firstPaper, pages, paperOf],
+  );
 
   useEffect(() => {
     apiRef.current = {
@@ -167,7 +170,8 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
       fitWidth: () => {
         const element = scrollRef.current;
         if (!element) return;
-        const width = firstPaper()?.width ?? pageWidth.current;
+        const current = pageAtOffset(collectOffsets(), element.scrollTop);
+        const width = activePaper(current)?.width ?? pageWidth.current;
         if (width <= 0) return;
         const fitted = fitZoom(element.clientWidth, width);
         lastFit.current = fitted;
@@ -175,8 +179,10 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
       },
       fitHeight: () => {
         const element = scrollRef.current;
-        const paper = firstPaper();
-        if (!element || !paper) return;
+        if (!element) return;
+        const current = pageAtOffset(collectOffsets(), element.scrollTop);
+        const paper = activePaper(current);
+        if (!paper) return;
         lastFit.current = null;
         onFitScale(Math.min(1.5, (element.clientHeight - 28) / paper.height));
       },
@@ -185,7 +191,8 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
         const element = scrollRef.current;
         if (!element) return;
         if (lastFit.current === null || Math.abs(scale - lastFit.current) > 0.001) return;
-        const width = firstPaper()?.width ?? pageWidth.current;
+        const current = pageAtOffset(collectOffsets(), element.scrollTop);
+        const width = activePaper(current)?.width ?? pageWidth.current;
         if (width <= 0) return;
         const fitted = Math.min(1, fitZoom(element.clientWidth, width));
         lastFit.current = fitted;
@@ -195,7 +202,7 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
     return () => {
       apiRef.current = null;
     };
-  }, [apiRef, collectOffsets, firstPaper, onPageChange, onFitScale, pages, paperOf, scale]);
+  }, [activePaper, apiRef, collectOffsets, onPageChange, onFitScale, pages, paperOf, scale]);
 
   return (
     <div className="pdf-viewport" ref={scrollRef} onScroll={onScroll} tabIndex={0}>
@@ -204,6 +211,7 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
           <PageSlot
             key={page.key}
             doc={doc}
+            renderer={renderer}
             page={page}
             scale={scale}
             baseWidth={baseWidth}
@@ -211,7 +219,9 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
             annotations={annotations}
             edit={edit}
             searchQuery={searchQuery}
-            active={page.display <= 2 || Math.abs(page.display + 1 - anchor) <= 1}
+            active={Math.abs(page.display + 1 - anchor) <= 1}
+            isPrimary={page.display + 1 === anchor}
+            scrollContainerRef={scrollRef}
             onRegister={register}
           />
         ))}
@@ -222,6 +232,7 @@ export function PdfViewport({ doc, scale, annotations, pages, edit, searchQuery,
 
 interface SlotProps {
   doc: PDFDocumentProxy;
+  renderer: PdfRenderClient;
   page: DisplayPage;
   scale: number;
   baseWidth: number;
@@ -232,11 +243,14 @@ interface SlotProps {
   searchQuery?: string;
   /** painted, because it is at or near the page the reader is on */
   active: boolean;
+  isPrimary: boolean;
+  scrollContainerRef: { current: HTMLDivElement | null };
   onRegister(display: number, element: HTMLDivElement | null): void;
 }
 
 function PageSlot({
   doc,
+  renderer,
   page,
   scale,
   baseWidth,
@@ -245,6 +259,8 @@ function PageSlot({
   edit,
   searchQuery,
   active,
+  isPrimary,
+  scrollContainerRef,
   onRegister,
 }: SlotProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -286,12 +302,15 @@ function PageSlot({
       {active ? (
         <PageCanvas
           doc={doc}
+          renderer={renderer}
           pageNumber={page.source}
           scale={scale}
           rotation={page.rotation}
           annotations={annotations}
           edit={edit}
           searchQuery={searchQuery}
+          isPrimary={isPrimary}
+          scrollContainerRef={scrollContainerRef}
         />
       ) : null}
     </div>

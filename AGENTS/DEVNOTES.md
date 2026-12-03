@@ -84,8 +84,8 @@ reverse, and never reader -> reader. Full rules: `AGENTS/skills/lembaran/referen
    metadata go to IndexedDB through Dexie.
 3. The hub loads the reader as an iframe with `?path=...&name=...`; the reader reads the bytes from OPFS
    by path. No blob crosses the boundary.
-4. `openPdf` hands the bytes to pdf.js, which parses in **its own worker**.
-5. `PageCanvas` paints a page to a canvas and overlays a text layer for selection and find.
+4. `openPdf` hands the bytes to pdf.js (with same-origin `standard_fonts/`, `cmaps/`, and `wasm/` for JBIG2/OpenJPEG/QCMS); `render.worker.ts` owns all `OffscreenCanvas` rasterization with a pooled `CanvasFactory` and priority scheduler, transferring `ImageBitmap`s zero-copy back to the main thread.
+5. `PageCanvas` composites the capped base preview (`<= 4096 px`) plus debounced viewport-culled `512×512` tiles on a single **WebGPU** `texture_2d_array` canvas (1 instanced draw call, zero per-tile allocations, with pooled **WebGL2** and Canvas 2D fallbacks) in `gpuSurface.ts`, and overlays a cached DOM text layer strictly for selection, find, annotations, and edits.
 
 Verified on a generated two-page PDF: dropped on the hub -> iframe at
 `/Lembaran.Pdf/index.html?path=lembaran/sources/<sha>.bin` -> both pages painted, text selectable,

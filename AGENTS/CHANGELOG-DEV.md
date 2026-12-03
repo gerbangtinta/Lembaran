@@ -7,6 +7,63 @@ is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and r
 Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
 that were made instead of code.
 
+## 2026-12-03
+
+- **Off-main-thread PDF render worker, pooled `OffscreenCanvas` arena & zero-allocation WebGPU `texture_2d_array`**
+  (`Lembaran.Pdf`). Eliminated main-thread blocking and `_scaleImage` GC spikes on 124 MP JBIG2 scans
+  (`samples/shop drawing.pdf` Page 2):
+  - `Lembaran.Pdf/src/feature/open/canvasPool.ts` (+ `canvasPool.test.ts`, 3 tests): `PooledCanvasFactory` recycles
+    up to 6 `OffscreenCanvas` scratch buffers (`<= 2048 px`) for `pdfjs-dist` and releases oversized transient
+    buffers immediately.
+  - `Lembaran.Pdf/src/feature/open/render.worker.ts` + `renderClient.ts`: moves 100% of `page.render()` off the
+    main thread into a dedicated module worker (`render.worker` `449.54 kB` raw); transfers PDF bytes once as a
+    `Transferable` `ArrayBuffer` and returns rendered `ImageBitmap`s zero-copy; schedules jobs by priority
+    (`0 = active base`, `1 = active tiles`, `2 = neighbor base`, `3 = thumbnails`, preempting low-priority work
+    when the active page needs painting) and reuses a small cached base preview for thumbnails (`< 1 ms`, avoiding
+    re-rendering 124 MP pages).
+  - `Lembaran.Pdf/src/presentations/layout/viewport/gpuSurface.ts`: upgraded WebGPU path to a single lazily
+    allocated `texture_2d_array` (`512 × 512 × 48`) + pre-allocated `Float32Array` instance span + storage
+    `GPUBuffer` + 1 instanced draw call (`pass.draw(6, count)`), eliminating per-tile `createTexture`/`createBuffer`/
+    `createBindGroup`/`Float32Array` allocations; WebGL2 fallback reuses pooled `WebGLTexture` slots via
+    `texSubImage2D`.
+  - `Lembaran.Pdf/src/feature/zoom/tiling.ts`: raised GPU `BASE_MAX_EDGE` to `4096` (`BASE_MAX_AREA = 12_000_000`)
+    so A1 Fit–100% renders in 1 single worker pass (0 repeated `_scaleImage` tile passes); `PageCanvas.tsx`
+    debounces high-zoom tile streaming by `80 ms` on scroll/zoom settle; `engine.ts` caches `page.getTextContent()`
+    in a `WeakMap` so zooming never re-queries the worker.
+  - Gates: `npm run typecheck` clean, **151 tests** passing across 8 workspaces (**64** in `Lembaran.Pdf`),
+    `licenses:check` (11 deps, 0 new), `large-files:check`, `readers:check`, and `npm run build` (`14.7 s`,
+    `Lembaran.Pdf` entry chunk `1,318.42 kB` raw / `450.53 kB` gzip, `+1.40 kB` gzip over the prior build).
+
+- **Self-hosted pdf.js WASM decoders (`jbig2.wasm`, `openjpeg.wasm`, `qcms_bg.wasm`)** (`Lembaran.Pdf`).
+  `samples/shop drawing.pdf` failed to decode its monochrome JBIG2 images (`Jbig2Error: JBig2 failed to initialize`)
+  because `pdfjs-dist` 6.5.438 requires `wasmUrl`. Wired `wasmUrl: \`\${options.assetBase}/wasm/\`` in
+  `Lembaran.Pdf/src/feature/open/engine.ts` and copied `pdfjs-dist/wasm/` (including `jbig2.wasm` 103.7 kB,
+  `openjpeg.wasm` 220.8 kB, `qcms_bg.wasm` 96.6 kB, JS fallbacks, and bundled `LICENSE_*` texts) to
+  `dist/pdf/pdfjs/wasm/` in `Lembaran.Pdf/vite.config.ts`. Lazy-loaded only when a PDF contains those codecs
+  (**+0 kB** first-load JS). Added `Lembaran.Pdf/src/feature/open/engine.test.ts` asserting `samples/shop drawing.pdf`
+  decodes both pages (A4 `599.0 × 846.7 pt` and A1 `2381.8 × 1684.8 pt`) with zero `Jbig2Error` / `wasmUrl` warnings.
+- **Native WebGPU/WebGL2 tiled GPU compositor + uneven page sizes** (`Lembaran.Pdf`).
+  Large sheets (such as Page 2 of `samples/shop drawing.pdf`: A1 with a 9,360 × 13,232 px / 124 MP JBIG2 scan)
+  previously allocated a single monolithic `<canvas>` up to 19,054 × 13,478 px (~1 GB RGBA) at 400% zoom, exceeding
+  browser canvas limits. Added:
+  - `Lembaran.Pdf/src/feature/zoom/tiling.ts` (+ `tiling.test.ts`, 5 tests): caps the base preview texture at
+    `BASE_MAX_EDGE = 2048` / `BASE_MAX_AREA = 4_000_000`, caps display backing store at `SURFACE_MAX_EDGE = 4096`,
+    and computes viewport-culled `512×512` `TileSpec` rects.
+  - `Lembaran.Pdf/src/presentations/layout/viewport/gpuSurface.ts`: zero-dependency WebGPU compositor (shared
+    `GPUDevice` singleton, per-tile 16-byte uniform + bind group, LRU cap of 48 tiles) with automatic WebGL2 and
+    Canvas 2D fallbacks.
+  - `Lembaran.Pdf/src/presentations/layout/viewport/PageCanvas.tsx`: rasterizes the capped base preview and visible
+    `512×512` tiles off-DOM via `OffscreenCanvas` → `ImageBitmap` and uploads straight to GPU textures (zero React
+    DOM nodes for tiles); keeps DOM overlay strictly for text selection, search highlights, annotations, and edits;
+    stops premature `page.cleanup()` calls that were evicting decoded 124 MP images.
+  - `Lembaran.Pdf/src/presentations/layout/viewport/PdfViewport.tsx`, `PdfShell.tsx`, `ThumbnailRail.tsx`: `fitWidth`,
+    `fitHeight`, and `refit` now measure the **current** page instead of hardcoding Page 1; `ThumbnailRail` renders
+    each card using its own page's measured aspect ratio; removed `page.cleanup()` from box measurement and thumbnail
+    painting.
+  - Gates: `npm run typecheck` clean, **148 tests** passing across 8 workspaces (**61** in `Lembaran.Pdf`),
+    `licenses:check` (11 deps), `large-files:check`, `readers:check`, and `npm run build` (`Lembaran.Pdf` entry
+    chunk `1,314.12 kB` raw / `449.13 kB` gzip, zero new third-party dependencies).
+
 ## 2026-12-01
 
 - **Installable, and offline after the first visit** (PWA). `public/manifest.webmanifest` (`id`/`start_url`/`scope`

@@ -25,7 +25,12 @@ Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
   pad or uploaded, then placed like any picture. The page you are on and the way to another one sit **under the
   thumbnails**, in the rail's own footer, so the bar above the page stays a bar of tools. A page keeps its shape when it is turned or zoomed past the
   window instead of being squeezed, a blank page shows its own paper, drawn ink keeps the thickness it will have
-  in the file, and one Undo takes back exactly one change.
+  in the file, and one Undo takes back exactly one change. **Scanned drawings and mixed paper sizes work cleanly and stay responsive**:
+  JBIG2 and JPEG2000 images inside PDFs now decode locally via self-hosted WASM codecs, all page and tile
+  rasterization runs off the main thread in a dedicated render worker (transferring `ImageBitmap`s zero-copy into
+  a WebGPU `texture_2d_array` compositor with WebGL2 fallback, prioritizing the visible page ahead of neighbors
+  and thumbnails), **Fit** adapts to the page you are currently viewing, and each thumbnail card matches its own
+  page's aspect ratio.
   **The folder can live in OneDrive.** Bind a folder on this device — or, in a browser without folder access such as
   Firefox, **upload** one, which is listed until you reload — or connect OneDrive and pick a folder inside it —
   personal, work, or a SharePoint library — then open what is in it and save straight back into the
