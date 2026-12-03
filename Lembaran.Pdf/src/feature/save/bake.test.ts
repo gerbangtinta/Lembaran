@@ -65,12 +65,26 @@ describe('bake', () => {
   it('bakes a replacement, empty or not, as a page with a patch', async () => {
     const bytes = await fixture(1);
     const items: EditItem[] = [
-      { id: 't1', kind: 'text', page: 1, x: 0.1, y: 0.1, w: 0.5, h: 0.1, text: 'new words', size: 12, color: '#111111', align: 'left', replaced: 'old words' },
+      { id: 't1', kind: 'text', page: 1, x: 0.1, y: 0.1, w: 0.04, h: 0.015, text: 'much longer inline text', size: 12, color: '#111111', align: 'left', replaced: 'old' },
       { id: 't2', kind: 'text', page: 1, x: 0.1, y: 0.3, w: 0.5, h: 0.1, text: '', size: 12, color: '#111111', align: 'left', replaced: 'gone' },
     ];
     const result = await bake({ bytes, plan: emptyPlan(1), items });
     expect(result.pages).toBe(1);
     expect((await reopen(result.bytes)).getPageCount()).toBe(1);
+  });
+
+  it('bakes items keyed by blankId onto the inserted blank page', async () => {
+    const bytes = await fixture(1);
+    const plan = emptyPlan(1);
+    plan.blanks.push({ id: 'b1', at: 1, width: 595.28, height: 841.89 });
+    const items: EditItem[] = [
+      { id: 'bt1', kind: 'text', page: 0, blankId: 'b1', x: 0.1, y: 0.2, w: 0.5, h: 0.1, text: 'On blank page', size: 14, color: '#111111', align: 'left' },
+    ];
+    const result = await bake({ bytes, plan, items });
+    expect(result.pages).toBe(2);
+    const reread = await reopen(result.bytes);
+    expect(reread.getPageCount()).toBe(2);
+    expect(reread.getPage(1).node.Contents()).toBeTruthy();
   });
 
   it('reads a hex colour and falls back to black', () => {

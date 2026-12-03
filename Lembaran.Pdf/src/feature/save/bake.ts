@@ -64,7 +64,14 @@ export async function bake(input: BakeInput): Promise<BakeResult> {
   };
 
   const byPage = new Map<number, EditItem[]>();
+  const byBlank = new Map<string, EditItem[]>();
   for (const item of input.items) {
+    if (item.blankId) {
+      const list = byBlank.get(item.blankId);
+      if (list) list.push(item);
+      else byBlank.set(item.blankId, [item]);
+      continue;
+    }
     const list = byPage.get(item.page);
     if (list) list.push(item);
     else byPage.set(item.page, [item]);
@@ -72,6 +79,7 @@ export async function bake(input: BakeInput): Promise<BakeResult> {
 
   interface Entry {
     source: number | null;
+    blankId?: string;
     rotation: number;
     size?: Box;
   }
@@ -83,39 +91,48 @@ export async function bake(input: BakeInput): Promise<BakeResult> {
   }
   for (const blank of [...input.plan.blanks].sort((left, right) => left.at - right.at)) {
     const at = Math.min(sequence.length, Math.max(0, blank.at));
-    sequence.splice(at, 0, { source: null, rotation: 0, size: { width: blank.width, height: blank.height } });
+    sequence.splice(at, 0, {
+      source: null,
+      blankId: blank.id,
+      rotation: 0,
+      size: { width: blank.width, height: blank.height },
+    });
   }
 
   for (const entry of sequence) {
-    if (entry.source === null) {
-      dest.addPage([entry.size?.width ?? 595.28, entry.size?.height ?? 841.89]);
-      continue;
-    }
-
-    const original = source.getPage(entry.source - 1);
-    const box = original.getSize();
     let target: PDFPage;
 
-    if (entry.rotation === 0) {
-      const [copied] = await dest.copyPages(source, [entry.source - 1]);
-      target = dest.addPage(copied);
+    if (entry.source === null) {
+      target = dest.addPage([entry.size?.width ?? 595.28, entry.size?.height ?? 841.89]);
     } else {
-      const turned = entry.rotation === 90 || entry.rotation === 270;
-      const size: [number, number] = turned ? [box.height, box.width] : [box.width, box.height];
-      target = dest.addPage(size);
-      // a page with no content stream cannot be embedded; the turned page is then simply empty
-      const embedded = original.node.Contents() ? await dest.embedPage(original) : null;
-      if (!embedded) continue;
-      if (entry.rotation === 90) {
-        target.drawPage(embedded, { x: 0, y: box.height, width: box.width, height: box.height, rotate: degrees(-90) });
-      } else if (entry.rotation === 180) {
-        target.drawPage(embedded, { x: box.width, y: box.height, width: box.width, height: box.height, rotate: degrees(180) });
+      const original = source.getPage(entry.source - 1);
+      const box = original.getSize();
+
+      if (entry.rotation === 0) {
+        const [copied] = await dest.copyPages(source, [entry.source - 1]);
+        target = dest.addPage(copied);
       } else {
-        target.drawPage(embedded, { x: box.width, y: 0, width: box.width, height: box.height, rotate: degrees(90) });
+        const turned = entry.rotation === 90 || entry.rotation === 270;
+        const size: [number, number] = turned ? [box.height, box.width] : [box.width, box.height];
+        target = dest.addPage(size);
+        // a page with no content stream cannot be embedded; the turned page is then simply empty
+        const embedded = original.node.Contents() ? await dest.embedPage(original) : null;
+        if (embedded) {
+          if (entry.rotation === 90) {
+            target.drawPage(embedded, { x: 0, y: box.height, width: box.width, height: box.height, rotate: degrees(-90) });
+          } else if (entry.rotation === 180) {
+            target.drawPage(embedded, { x: box.width, y: box.height, width: box.width, height: box.height, rotate: degrees(180) });
+          } else {
+            target.drawPage(embedded, { x: box.width, y: 0, width: box.width, height: box.height, rotate: degrees(90) });
+          }
+        }
       }
     }
 
-    const list = byPage.get(entry.source) ?? [];
+    const list =
+      entry.source === null
+        ? (entry.blankId ? (byBlank.get(entry.blankId) ?? []) : [])
+        : (byPage.get(entry.source) ?? []);
     if (list.length === 0) continue;
     const { width, height } = target.getSize();
     for (const item of list) {
@@ -200,19 +217,21 @@ function drawText(page: PDFPage, item: TextItem, width: number, height: number, 
   if (item.text.trim().length === 0) return;
   const color = toRgb(item.color);
   const boxWidth = item.w * width;
-  // the reader wraps inside the box, so the file must wrap the same way: a line is broken at spaces until it fits
-  const lines = latin1(item.text)
-    .split('\n')
-    .flatMap((line) => wrapLine(line, font, item.size, boxWidth));
+  // inline run edits stay on their line (matching `white-space: pre` in the viewer); free text boxes wrap to boxWidth
+  const rawLines = latin1(item.text).split('\n');
+  const lines =
+    item.replaced !== undefined ? rawLines : rawLines.flatMap((line) => wrapLine(line, font, item.size, boxWidth));
   const lineHeight = item.size * 1.25;
   const top = height - item.y * height;
+  // run.box.y starts 0.9 em above the PDF baseline; align inline replacements to that exact baseline
+  const firstBaseline = item.replaced !== undefined ? top - item.size * 0.9 : top - item.size;
   lines.forEach((line, index) => {
     const textWidth = font.widthOfTextAtSize(line, item.size);
     const offset =
       item.align === 'center' ? (boxWidth - textWidth) / 2 : item.align === 'right' ? boxWidth - textWidth : 0;
     page.drawText(line, {
       x: item.x * width + offset,
-      y: top - item.size - index * lineHeight,
+      y: firstBaseline - index * lineHeight,
       size: item.size,
       font,
       color: rgb(color.r, color.g, color.b),

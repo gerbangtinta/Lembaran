@@ -7,6 +7,10 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
+- **PDF editing polish.** Inline text replacements now sit at the exact position and baseline of the original text, toolbar dropdown menus always open above page layers and attachments, saved signatures and stamps reliably survive page reloads, and added blank pages accept attachments, text, and ink and display at full height in the page rail.
+
+- **Share files directly to Lembaran.** Once installed, Lembaran appears in Android's **Share** sheet for PDF, Word, PowerPoint, Excel, and CSV files and opens the matching reader directly instead of stopping at the launcher.
+
 - **Sharp zoom on phones.** Pinch-to-zoom in the browser is disabled on mobile so pinching does not blur the page; use the zoom buttons in the reader bar to resize pages crisply.
 
 - **Install it as an app.** Lembaran can be installed from the browser — the **Install** button in the

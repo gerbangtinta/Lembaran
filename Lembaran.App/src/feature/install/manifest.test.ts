@@ -12,6 +12,11 @@ interface Icon {
   purpose?: string;
 }
 
+interface ShareTargetFile {
+  name: string;
+  accept: string[];
+}
+
 interface Manifest {
   name: string;
   short_name: string;
@@ -21,6 +26,14 @@ interface Manifest {
   theme_color: string;
   background_color: string;
   icons: Icon[];
+  share_target?: {
+    action: string;
+    method: string;
+    enctype: string;
+    params: {
+      files?: ShareTargetFile[];
+    };
+  };
 }
 
 const manifest = JSON.parse(readFileSync(file('manifest.webmanifest'), 'utf8')) as Manifest;
@@ -65,5 +78,19 @@ describe('manifest.webmanifest', () => {
   it('has an opaque icon for the iOS home screen', () => {
     expect(existsSync(file('apple-touch-icon.png'))).toBe(true);
     expect(pngSize(file('apple-touch-icon.png'))).toEqual({ width: 180, height: 180 });
+  });
+
+  it('declares a multipart POST share_target for supported document formats', () => {
+    expect(manifest.share_target).toBeDefined();
+    expect(manifest.share_target?.action).toBe('/share');
+    expect(manifest.share_target?.method).toBe('POST');
+    expect(manifest.share_target?.enctype).toBe('multipart/form-data');
+    const fileParam = manifest.share_target?.params.files?.[0];
+    expect(fileParam?.name).toBe('file');
+    expect(fileParam?.accept).toContain('.pdf');
+    expect(fileParam?.accept).toContain('.docx');
+    expect(fileParam?.accept).toContain('.pptx');
+    expect(fileParam?.accept).toContain('.xlsx');
+    expect(fileParam?.accept).toContain('.csv');
   });
 });

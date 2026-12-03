@@ -5,6 +5,7 @@ import type { AnnotationsState } from '../../../feature/annotate';
 import { displayBox, type DisplayPage } from '../../../feature/edit';
 import { fitZoom } from '../../../feature/zoom';
 import { offsetForPage, PAGE_ASPECT, pageAtOffset } from '../../../feature/paginate';
+import { EditLayer } from './EditLayer';
 import { PageCanvas, type EditSurface } from './PageCanvas';
 
 export interface PdfViewportApi {
@@ -287,6 +288,25 @@ function PageSlot({
       >
         <Surface className="pdf-page pdf-page-blank" aspect={1 / aspect}>
           <span className="pdf-visually-hidden">Blank page {display}</span>
+          {active && (
+            <EditLayer
+              pageNumber={0}
+              blankId={page.blankId}
+              items={edit.itemsOn(null, page.blankId)}
+              tool={edit.tool}
+              color={edit.color}
+              scale={scale}
+              pending={edit.pending}
+              selectedId={edit.selectedId}
+              onCreate={edit.create}
+              onUpdateItem={edit.updateItem}
+              onRemoveItem={edit.removeItem}
+              onEditText={edit.editText}
+              onPlace={(placed) => edit.placePending(placed, null, page.blankId)}
+              onPlaceText={(point) => edit.placeText(point, null, page.blankId)}
+              onSelect={edit.select}
+            />
+          )}
         </Surface>
       </div>
     );

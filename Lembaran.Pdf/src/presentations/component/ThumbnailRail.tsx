@@ -51,6 +51,16 @@ export function ThumbnailRail({ doc, renderer, pages, page, marked, aspect, aspe
 
   // the menu closes the way menus do: a press anywhere else, or Escape — and that press is spent on closing it,
   // not on selecting the page text under it. A scroll or a resize moves the card away from it, so it closes too.
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const el = menuRef.current as (HTMLDivElement & { showPopover?: () => void }) | null;
+    try {
+      el?.showPopover?.();
+    } catch {
+      // top-layer popover is progressive enhancement
+    }
+  }, [menu]);
+
   useEffect(() => {
     if (menu === null) return;
     const dismiss = (event: Event) => {
@@ -87,6 +97,7 @@ export function ThumbnailRail({ doc, renderer, pages, page, marked, aspect, aspe
             className="pdf-rail-menu"
             role="menu"
             aria-label={`Page ${menu.page} actions`}
+            popover="manual"
             style={{ left: menu.x, top: menu.y }}
           >
             <span className="pdf-rail-menu-head">Page {menu.page}</span>
@@ -117,7 +128,9 @@ export function ThumbnailRail({ doc, renderer, pages, page, marked, aspect, aspe
         const pageAspect = entry.source !== null ? (aspects?.[entry.source] ?? aspect) : aspect;
         const cardAspect =
           entry.source === null
-            ? (entry.height ?? 1) / (entry.width ?? 1)
+            ? entry.width && entry.height
+              ? entry.width / entry.height
+              : aspect
             : turned
               ? 1 / pageAspect
               : pageAspect;

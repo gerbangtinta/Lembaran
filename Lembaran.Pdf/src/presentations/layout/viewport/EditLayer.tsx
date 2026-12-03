@@ -23,6 +23,8 @@ type GestureMode = 'move' | 'nw' | 'ne' | 'sw' | 'se';
 interface Props {
   /** the source page this layer sits on: items are recorded against source pages, not positions */
   pageNumber: number;
+  /** set when the layer sits on an added blank page instead of a source page */
+  blankId?: string;
   items: readonly EditItem[];
   tool: EditTool;
   color: string;
@@ -98,6 +100,7 @@ function gestureBox(
  */
 export function EditLayer({
   pageNumber,
+  blankId,
   items,
   tool,
   color,
@@ -297,7 +300,14 @@ export function EditLayer({
     }
     // a single tap is a dot: give it a second point so it survives the round trip through the writer
     const points = stroke.length === 1 && stroke[0] ? [stroke[0], { x: stroke[0].x + 0.0005, y: stroke[0].y }] : stroke;
-    onCreate({ kind: 'ink', page: pageNumber, points, color, width: STROKE } satisfies Omit<InkItem, 'id'>);
+    onCreate({
+      kind: 'ink',
+      page: pageNumber,
+      ...(blankId ? { blankId } : {}),
+      points,
+      color,
+      width: STROKE,
+    } satisfies Omit<InkItem, 'id'>);
     setStroke(null);
   };
 
@@ -319,12 +329,13 @@ export function EditLayer({
         const box = draft?.id === item.id ? draft.box : item;
         const selected = item.id === selectedId;
         const cover = item.kind === 'text' && (item.replaced !== undefined || item.background === 'white');
+        const inlineEdit = item.kind === 'text' && item.replaced !== undefined;
         const url = item.kind === 'image' ? urls[item.blobId] : undefined;
         if (item.kind === 'image' && !url) return null;
         return (
           <div
             key={item.id}
-            className={`pdf-edit-item is-${item.kind}${selected ? ' is-selected' : ''}${cover ? ' has-cover' : ''}`}
+            className={`pdf-edit-item is-${item.kind}${selected ? ' is-selected' : ''}${cover ? ' has-cover' : ''}${inlineEdit ? ' is-inline-edit' : ''}`}
             style={{
               left: `${box.x * 100}%`,
               top: `${box.y * 100}%`,
@@ -332,9 +343,12 @@ export function EditLayer({
               height: `${box.h * 100}%`,
             }}
             title={cover ? `Covers the run: ${item.replaced ?? ''}` : undefined}
-            onPointerDown={(event) => beginGesture(event, item, 'move')}
+            onPointerDown={(event) => {
+              if (inlineEdit) return;
+              beginGesture(event, item, 'move');
+            }}
             onDoubleClick={(event) => {
-              if (item.kind !== 'text') return;
+              if (item.kind !== 'text' || inlineEdit) return;
               event.stopPropagation();
               onEditText(item);
             }}
@@ -349,7 +363,7 @@ export function EditLayer({
             ) : (
               <img className="pdf-edit-image" src={url} alt="" draggable={false} />
             )}
-            {selected && tool === 'none' && (
+            {selected && tool === 'none' && !inlineEdit && (
               <>
                 {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
                   <span

@@ -39,7 +39,7 @@ export interface PdfEditApi {
   canUndo: boolean;
   canRedo: boolean;
   pageOfDisplay(display: number): number | null;
-  itemsOnPage(source: number): EditItem[];
+  itemsOnPage(source: number | null, blankId?: string): EditItem[];
   deletePage(source: number): void;
   rotatePage(source: number, delta: 90 | -90): void;
   movePage(from: number, to: number): void;
@@ -154,14 +154,21 @@ export function usePdfEdits(docKey: string, numPages: number): PdfEditApi {
   const pages = useMemo(() => displayPages(state.plan, numPages), [state.plan, numPages]);
   const dirty = fingerprint(state) !== baseline.current;
 
-  const byPage = useMemo(() => {
-    const map = new Map<number, EditItem[]>();
+  const { byPage, byBlank } = useMemo(() => {
+    const pageMap = new Map<number, EditItem[]>();
+    const blankMap = new Map<string, EditItem[]>();
     for (const item of state.items) {
-      const list = map.get(item.page);
+      if (item.blankId) {
+        const list = blankMap.get(item.blankId);
+        if (list) list.push(item);
+        else blankMap.set(item.blankId, [item]);
+        continue;
+      }
+      const list = pageMap.get(item.page);
       if (list) list.push(item);
-      else map.set(item.page, [item]);
+      else pageMap.set(item.page, [item]);
     }
-    return map;
+    return { byPage: pageMap, byBlank: blankMap };
   }, [state.items]);
 
   return {
@@ -172,7 +179,8 @@ export function usePdfEdits(docKey: string, numPages: number): PdfEditApi {
     canUndo: past.current.length > 0,
     canRedo: future.current.length > 0,
     pageOfDisplay: (display) => pages[clampDisplay(pages, display) - 1]?.source ?? null,
-    itemsOnPage: (source) => byPage.get(source) ?? [],
+    itemsOnPage: (source, blankId) =>
+      blankId ? (byBlank.get(blankId) ?? []) : source !== null ? (byPage.get(source) ?? []) : [],
     deletePage(source) {
       commit((current) => ({ ...current, plan: deleteSourcePage(current.plan, source) }));
     },

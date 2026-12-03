@@ -9,6 +9,48 @@ that were made instead of code.
 
 ## 2026-12-03
 
+- **Blank-page attachments & full-height thumbnail aspect ratio** (`Lembaran.Pdf`, 2026-12-04):
+  - `Lembaran.Pdf/src/storage/edits.ts`, `feature/edit/store.ts`, `App.tsx`, `PageCanvas.tsx`, `EditLayer.tsx`,
+    `PdfViewport.tsx`, `feature/save/bake.ts` (+1 test in `bake.test.ts`): added optional `blankId` to `EditItem`
+    so items placed on added blank pages are keyed by `blankId`, rendered inside `PdfViewport`'s blank `PageSlot`
+    via `<EditLayer>`, and baked onto the inserted blank `PDFPage`.
+  - `Lembaran.Pdf/src/presentations/component/ThumbnailRail.tsx`: fixed inverted blank-page thumbnail aspect
+    ratio (`entry.width / entry.height` instead of `height / width`) so added blank pages display at full height.
+  - Gates: `npm run typecheck` clean, **165 tests** passing across 8 workspaces (**67** in `Lembaran.Pdf`),
+    `licenses:check`, `large-files:check`, `readers:check`, and `npm run build` (`20.6 s`, `Lembaran.Pdf` entry
+    `1,320.99 kB` raw / `451.36 kB` gzip).
+
+- **PDF inline text alignment, top-layer menu portal & IndexedDB blob persistence** (`Lembaran.Pdf`):
+  - `Lembaran.Pdf/src/App.tsx`, `EditLayer.tsx`, `pdf.css`, `feature/save/bake.ts`: inline run edits keep the
+    run's exact `box` (`0.005` min clamp instead of `0.03`/`0.05` inflation), render with `padding: 0;
+    line-height: 1; white-space: pre` (`.is-inline-edit`), and bake at `top - item.size * 0.9` without
+    multi-line wrapping so edited text sits on the original baseline instead of floating above.
+  - `Lembaran.Pdf/src/presentations/ui/Menu.tsx` + `pdf.css`: `.pdf-menu-list` now portals to `document.body`
+    with `popover="manual"` (`showPopover()` top layer) and `position: fixed` anchored to the trigger button,
+    escaping `.pdf-topbar`'s `z-index: 3` stacking context so dropdowns always sit above page layers.
+  - `Lembaran.Pdf/src/storage/edits.ts` (+ `edits.test.ts`, 1 test): `putBlob` stores raw `ArrayBuffer` bytes
+    in IndexedDB (`editDb.blobs`) and `readBlob` reconstructs `Blob` (with legacy `Blob` row fallback) so
+    saved stamps and signatures survive browser reloads.
+  - Gates: `npm run typecheck` clean, **164 tests** passing across 8 workspaces (**66** in `Lembaran.Pdf`),
+    `licenses:check`, `large-files:check` (updated `AGENTS/LARGEFILES.md`), `readers:check`, and `npm run build`
+    (`13.3 s`, `Lembaran.Pdf` entry `1,320.19 kB` raw / `451.07 kB` gzip).
+
+- **Web Share Target & direct format routing** (`public/manifest.webmanifest`, `public/share-sw.js`,
+  `scripts/build-all.mjs`, `Lembaran.App`). Installed PWAs on Android can now receive shared documents via
+  Android's **Share** sheet and open straight into the matching reader, skipping the hub:
+  - `public/manifest.webmanifest`: added `share_target` (`POST /share`, `multipart/form-data`) accepting
+    `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.xlsm`, `.csv`, `.tsv` and their MIME types.
+  - `public/share-sw.js` (imported by `dist/sw.js` via `importScripts: ['/share-sw.js']` in `scripts/build-all.mjs`):
+    intercepts `POST /share`, matches the incoming file's extension (with MIME fallback) to a reader slug
+    (`pdf`, `docs`, `pptx`, `xlsx`, `csv`), ingests the bytes into OPFS (`lembaran/sources/<sha256>.bin`), and
+    responds with a `303` redirect directly to `/<slug>/?path=...&name=...`, or `/` when no file / unsupported
+    format / OPFS error occurs.
+  - `Lembaran.App/src/feature/install/manifest.test.ts` (+1 test) and `shareTarget.test.ts` (3 tests): verify
+    `share_target` manifest fields and extension/MIME/fallback routing.
+  - Gates: `npm run typecheck` clean, **163 tests** passing across 8 workspaces (**12** in `Lembaran.App`),
+    `licenses:check` (11 deps), `large-files:check`, `readers:check`, and `npm run build` (`13.3 s`,
+    `sw.js` `21.8 kB` raw / `7.6 kB` gzip).
+
 - **Disable DOM pinch-zoom on mobile** (`Lembaran.UI`, `Lembaran.App`, all 5 readers). Browser pinch-zoom on
   Android phones scaled the visual viewport/DOM without re-rasterizing canvases, causing blurry pages while
   in-app button zoom remained sharp:

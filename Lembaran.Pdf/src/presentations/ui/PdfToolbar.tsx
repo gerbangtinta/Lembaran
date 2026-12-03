@@ -1,4 +1,6 @@
-﻿import type { AnnotateTool, AnnotationColor } from '../../feature/annotate';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { AnnotateTool, AnnotationColor } from '../../feature/annotate';
 import type { FullscreenState } from '@lembaran/ui';
 import { Icon, ThemeToggle } from '@lembaran/ui';
 import { IconButton } from '../library/IconButton';
@@ -64,6 +66,22 @@ export function PdfToolbar(props: ToolbarProps) {
     props.onEditTool('none');
     if (props.tool === 'highlight') props.onToggleAnnotate();
   };
+
+  const annotateWrap = useRef<HTMLDivElement>(null);
+  const paletteRef = useRef<HTMLDivElement>(null);
+  const [palettePos, setPalettePos] = useState<{ top: number; right: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (props.tool !== 'highlight' || !annotateWrap.current) return;
+    const rect = annotateWrap.current.getBoundingClientRect();
+    setPalettePos({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) });
+    const el = paletteRef.current as (HTMLDivElement & { showPopover?: () => void }) | null;
+    try {
+      el?.showPopover?.();
+    } catch {
+      // top-layer popover is progressive enhancement
+    }
+  }, [props.tool]);
 
   return (
     <div className="pdf-topbar" role="toolbar" aria-label="Reader controls">
@@ -142,7 +160,11 @@ export function PdfToolbar(props: ToolbarProps) {
           </MenuButton>
         </div>
 
-        <div className={`pdf-seg pdf-annotate${props.tool === 'highlight' ? ' is-live' : ''}`} aria-label="Annotate">
+        <div
+          ref={annotateWrap}
+          className={`pdf-seg pdf-annotate${props.tool === 'highlight' ? ' is-live' : ''}`}
+          aria-label="Annotate"
+        >
           <IconButton
             icon="annotate"
             label={props.tool === 'highlight' ? 'Stop highlighting' : 'Highlight an area (H)'}
@@ -150,20 +172,29 @@ export function PdfToolbar(props: ToolbarProps) {
             pressed={props.tool === 'highlight'}
             active={props.tool === 'highlight'}
           />
-          {props.tool === 'highlight' && (
-            <div className="pdf-palette" role="group" aria-label="Highlight colour">
-              {COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  className={`pdf-swatch is-${color}${props.color === color ? ' is-on' : ''}`}
-                  onClick={() => props.onColor(color)}
-                  aria-label={`${color} highlight`}
-                  aria-pressed={props.color === color}
-                />
-              ))}
-            </div>
-          )}
+          {props.tool === 'highlight' &&
+            createPortal(
+              <div
+                ref={paletteRef}
+                className="pdf-palette is-portal"
+                role="group"
+                aria-label="Highlight colour"
+                popover="manual"
+                style={palettePos ?? undefined}
+              >
+                {COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`pdf-swatch is-${color}${props.color === color ? ' is-on' : ''}`}
+                    onClick={() => props.onColor(color)}
+                    aria-label={`${color} highlight`}
+                    aria-pressed={props.color === color}
+                  />
+                ))}
+              </div>,
+              document.body,
+            )}
         </div>
 
         {armed && (

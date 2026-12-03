@@ -29,7 +29,7 @@ import { PdfMobileShell } from './presentations/mobile/PdfMobileShell';
 
 /** What the text window is open for: a new box, a placed one, or a run of the page's own text. */
 type TextTarget =
-  | { kind: 'new'; point: { x: number; y: number }; source: number }
+  | { kind: 'new'; point: { x: number; y: number }; source: number | null; blankId?: string }
   | { kind: 'item'; item: TextItem }
   | { kind: 'run'; run: TextPiece; source: number };
 
@@ -301,12 +301,13 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
   }, [armPicture]);
 
   const placePending = useCallback(
-    (box: ItemBox, source: number) => {
+    (box: ItemBox, source: number | null, blankId?: string) => {
       if (!pending) return;
       const created = edits.addItem({
         kind: 'image',
         role: pending.role,
-        page: source,
+        page: source ?? 0,
+        ...(blankId ? { blankId } : {}),
         blobId: pending.blobId,
         mime: pending.mime,
         ...box,
@@ -346,7 +347,8 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
       if (target.kind === 'new') {
         const created = edits.addItem({
           kind: 'text',
-          page: target.source,
+          page: target.source ?? 0,
+          ...(target.blankId ? { blankId: target.blankId } : {}),
           x: clamp01(target.point.x, 0, 0.8),
           y: clamp01(target.point.y, 0, 0.9),
           w: 0.5,
@@ -367,15 +369,15 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
           background: value.background ? 'white' : 'none',
         });
       } else {
-        // cover-and-replace: the run's own box hides the old words, and the new ones are recorded over it
+        // inline run replacement: keep the run's exact box so the edited text sits on the original baseline
         const run = target.run;
         const created = edits.addItem({
           kind: 'text',
           page: target.source,
-          x: clamp01(run.box.x, 0, 0.95),
-          y: clamp01(run.box.y, 0, 0.97),
-          w: clamp01(run.box.w, 0.05, 1),
-          h: clamp01(run.box.h, 0.03, 1),
+          x: clamp01(run.box.x, 0, 0.99),
+          y: clamp01(run.box.y, 0, 0.99),
+          w: clamp01(run.box.w, 0.005, 1),
+          h: clamp01(run.box.h, 0.005, 1),
           text: value.text,
           size: value.size,
           align: value.align,
@@ -462,9 +464,38 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
     updateItem: (id, box) => edits.updateItem(id, box),
     removeItem,
     editText: (item) => setTextTarget({ kind: 'item', item }),
-    editRun: (source, run) => setTextTarget({ kind: 'run', run, source }),
+    commitRun: (source, run, text) => {
+      const existing = edits
+        .itemsOnPage(source)
+        .find(
+          (item): item is TextItem =>
+            item.kind === 'text' &&
+            item.replaced !== undefined &&
+            Math.abs(item.x - run.box.x) < 0.002 &&
+            Math.abs(item.y - run.box.y) < 0.002,
+        );
+      if (existing) {
+        if (text !== existing.text) edits.updateItem(existing.id, { text });
+        return;
+      }
+      if (text === run.text) return;
+      edits.addItem({
+        kind: 'text',
+        page: source,
+        x: clamp01(run.box.x, 0, 0.99),
+        y: clamp01(run.box.y, 0, 0.99),
+        w: clamp01(run.box.w, 0.005, 1),
+        h: clamp01(run.box.h, 0.005, 1),
+        text,
+        size: Math.max(6, Math.round(run.points)),
+        align: 'left',
+        color: '#111111',
+        background: 'white',
+        replaced: run.text,
+      });
+    },
     placePending,
-    placeText: (point, source) => setTextTarget({ kind: 'new', point, source }),
+    placeText: (point, source, blankId) => setTextTarget({ kind: 'new', point, source, blankId }),
     select: setSelectedItem,
   };
 

@@ -41,15 +41,15 @@ export interface EditSurface {
   selectedId: string | null;
   /** a picture waiting for a click, when the reader picked one */
   pending: PendingPlacement | null;
-  itemsOn(source: number): readonly EditItem[];
+  itemsOn(source: number | null, blankId?: string): readonly EditItem[];
   create(item: NewEditItem): void;
   updateItem(id: string, box: ItemBox): void;
   removeItem(id: string): void;
   editText(item: Extract<EditItem, { kind: 'text' }>): void;
-  /** a run of the page's own text, picked to be covered and rewritten */
-  editRun(source: number, run: TextPiece): void;
-  placePending(box: ItemBox, source: number): void;
-  placeText(point: { x: number; y: number }, source: number): void;
+  /** a run of the page's own text, edited inline on the page */
+  commitRun(source: number, run: TextPiece, text: string): void;
+  placePending(box: ItemBox, source: number | null, blankId?: string): void;
+  placeText(point: { x: number; y: number }, source: number | null, blankId?: string): void;
   select(id: string | null): void;
 }
 
@@ -84,6 +84,7 @@ export function PageCanvas({
   const baseCacheRef = useRef<{ key: string; scale: number } | null>(null);
   /** the page's own runs, in the same normalised space a replacement is recorded in */
   const [runs, setRuns] = useState<TextPiece[]>([]);
+  const [activeRun, setActiveRun] = useState<{ index: number; run: TextPiece; value: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Acquire one GPU tile surface per mounted page canvas and release its VRAM cleanly on unmount.
@@ -290,6 +291,17 @@ export function PageCanvas({
   const needle = searchQuery.trim().toLowerCase();
   const marks = needle.length === 0 ? [] : runs.filter((run) => run.text.toLowerCase().includes(needle));
 
+  useEffect(() => {
+    if (!editingText) setActiveRun(null);
+  }, [editingText, pageNumber]);
+
+  const commitInlineRun = () => {
+    if (!activeRun) return;
+    const { run, value } = activeRun;
+    setActiveRun(null);
+    edit.commitRun(pageNumber, run, value);
+  };
+
   return (
     <Surface
       className="pdf-page"
@@ -315,25 +327,71 @@ export function PageCanvas({
       ))}
       {editingText && (
         <div className="pdf-run-layer">
-          {runs.map((run, index) => (
-            <button
-              key={`${index}-${run.left}-${run.top}`}
-              type="button"
-              className="pdf-run"
-              title={`Replace “${run.text.trim()}”`}
-              aria-label={`Replace ${run.text.trim()}`}
-              style={{
-                left: `${run.box.x * 100}%`,
-                top: `${run.box.y * 100}%`,
-                width: `${run.box.w * 100}%`,
-                height: `${run.box.h * 100}%`,
-              }}
-              onClick={(event) => {
-                event.stopPropagation();
-                edit.editRun(pageNumber, run);
-              }}
-            />
-          ))}
+          {runs.map((run, index) => {
+            if (activeRun && activeRun.index === index) {
+              return (
+                <input
+                  key={`${index}-${run.left}-${run.top}-input`}
+                  type="text"
+                  className="pdf-run-input"
+                  aria-label={`Edit ${run.text.trim()}`}
+                  autoFocus
+                  value={activeRun.value}
+                  style={{
+                    left: `${run.box.x * 100}%`,
+                    top: `${run.box.y * 100}%`,
+                    minWidth: `${run.box.w * 100}%`,
+                    height: `${run.box.h * 100}%`,
+                    fontSize: `${run.fontSize}px`,
+                  }}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={(event) =>
+                    setActiveRun((current) => (current ? { ...current, value: event.target.value } : null))
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      commitInlineRun();
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault();
+                      setActiveRun(null);
+                    }
+                  }}
+                  onBlur={commitInlineRun}
+                />
+              );
+            }
+            const existing = edit
+              .itemsOn(pageNumber)
+              .find(
+                (item): item is Extract<EditItem, { kind: 'text' }> =>
+                  item.kind === 'text' &&
+                  item.replaced !== undefined &&
+                  Math.abs(item.x - run.box.x) < 0.002 &&
+                  Math.abs(item.y - run.box.y) < 0.002,
+              );
+            return (
+              <button
+                key={`${index}-${run.left}-${run.top}`}
+                type="button"
+                className="pdf-run"
+                title={`Edit “${(existing?.text ?? run.text).trim()}”`}
+                aria-label={`Edit ${(existing?.text ?? run.text).trim()}`}
+                style={{
+                  left: `${run.box.x * 100}%`,
+                  top: `${run.box.y * 100}%`,
+                  width: `${run.box.w * 100}%`,
+                  height: `${run.box.h * 100}%`,
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveRun({ index, run, value: existing?.text ?? run.text });
+                }}
+              />
+            );
+          })}
         </div>
       )}
       <EditLayer

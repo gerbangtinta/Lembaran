@@ -26,6 +26,7 @@ export interface TextItem {
   id: string;
   kind: 'text';
   page: number;
+  blankId?: string;
   x: number;
   y: number;
   w: number;
@@ -44,6 +45,7 @@ export interface ImageItem {
   id: string;
   kind: 'image';
   page: number;
+  blankId?: string;
   x: number;
   y: number;
   w: number;
@@ -58,6 +60,7 @@ export interface InkItem {
   id: string;
   kind: 'ink';
   page: number;
+  blankId?: string;
   /** normalised points, 0–1 of the page box */
   points: Array<{ x: number; y: number }>;
   color: string;
@@ -68,6 +71,7 @@ export interface HighlightItem {
   id: string;
   kind: 'highlight';
   page: number;
+  blankId?: string;
   x: number;
   y: number;
   w: number;
@@ -92,7 +96,8 @@ export interface PdfEdits {
 export interface EditBlob {
   id: string;
   mime: string;
-  bytes: Blob;
+  /** Stored as raw ArrayBuffer bytes so IndexedDB persistence survives browser reloads reliably. */
+  bytes: ArrayBuffer | Blob;
 }
 
 /** What a reusable picture is for: a signature to sign with, or a stamp to mark with. */
@@ -167,13 +172,92 @@ export async function dropEdits(docKey: string): Promise<void> {
   await editDb.edits.delete(docKey);
 }
 
+const PRESET_CACHE = 'lembaran-presets-v1';
+const PRESET_INDEX_KEY = '/presets-index.json';
+const presetBlobKey = (blobId: string): string => `/preset-blobs/${encodeURIComponent(blobId)}`;
+
+function cacheAvailable(): boolean {
+  return typeof caches !== 'undefined' && typeof Response !== 'undefined';
+}
+
+async function readPresetIndexFromCache(): Promise<SignaturePreset[]> {
+  if (!cacheAvailable()) return [];
+  try {
+    const cache = await caches.open(PRESET_CACHE);
+    const res = await cache.match(PRESET_INDEX_KEY);
+    if (!res) return [];
+    const parsed = (await res.json()) as SignaturePreset[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writePresetToCache(row: SignaturePreset, blob: Blob): Promise<void> {
+  if (!cacheAvailable()) return;
+  try {
+    const cache = await caches.open(PRESET_CACHE);
+    const buffer = await blob.arrayBuffer();
+    await cache.put(
+      presetBlobKey(row.blobId),
+      new Response(buffer, { headers: { 'Content-Type': row.mime } }),
+    );
+    const existing = await readPresetIndexFromCache();
+    const next = [...existing.filter((item) => item.id !== row.id), row];
+    await cache.put(
+      PRESET_INDEX_KEY,
+      new Response(JSON.stringify(next), { headers: { 'Content-Type': 'application/json' } }),
+    );
+  } catch {
+    // browser cache is a best-effort mirror alongside IndexedDB
+  }
+}
+
+async function readBlobFromCache(blobId: string): Promise<{ blob: Blob; mime: string } | null> {
+  if (!cacheAvailable()) return null;
+  try {
+    const cache = await caches.open(PRESET_CACHE);
+    const res = await cache.match(presetBlobKey(blobId));
+    if (!res) return null;
+    const mime = res.headers.get('Content-Type') || 'image/png';
+    const buffer = await res.arrayBuffer();
+    return { blob: new Blob([buffer], { type: mime }), mime };
+  } catch {
+    return null;
+  }
+}
+
+async function removePresetFromCache(id: string, blobId: string): Promise<void> {
+  if (!cacheAvailable()) return;
+  try {
+    const cache = await caches.open(PRESET_CACHE);
+    await cache.delete(presetBlobKey(blobId));
+    const existing = await readPresetIndexFromCache();
+    const next = existing.filter((item) => item.id !== id);
+    await cache.put(
+      PRESET_INDEX_KEY,
+      new Response(JSON.stringify(next), { headers: { 'Content-Type': 'application/json' } }),
+    );
+  } catch {
+    // ignore cache cleanup failures
+  }
+}
+
 export async function putBlob(id: string, bytes: Blob, mime: string): Promise<void> {
-  await editDb.blobs.put({ id, bytes, mime });
+  const buffer = await bytes.arrayBuffer();
+  await editDb.blobs.put({ id, bytes: buffer, mime });
 }
 
 export async function readBlob(id: string): Promise<Blob | null> {
   const row = await editDb.blobs.get(id);
-  return row?.bytes ?? null;
+  if (row) {
+    if (row.bytes instanceof Blob) return row.bytes;
+    return new Blob([row.bytes], { type: row.mime });
+  }
+  const cached = await readBlobFromCache(id);
+  if (!cached) return null;
+  await putBlob(id, cached.blob, cached.mime).catch(() => undefined);
+  return cached.blob;
 }
 
 export async function dropBlob(id: string): Promise<void> {
@@ -193,7 +277,21 @@ export interface NewPreset {
 
 /** The saved signatures or stamps of one kind, oldest first — the order they are offered in. */
 export async function listPresets(kind: PresetKind): Promise<SignaturePreset[]> {
-  const rows = await editDb.presets.where('kind').equals(kind).toArray();
+  let rows = await editDb.presets.where('kind').equals(kind).toArray();
+  if (rows.length === 0) {
+    const cached = (await readPresetIndexFromCache()).filter((row) => row.kind === kind);
+    if (cached.length > 0) {
+      for (const row of cached) {
+        await editDb.presets.put(row).catch(() => undefined);
+        const existingBlob = await editDb.blobs.get(row.blobId).catch(() => undefined);
+        if (!existingBlob) {
+          const cachedBlob = await readBlobFromCache(row.blobId);
+          if (cachedBlob) await putBlob(row.blobId, cachedBlob.blob, cachedBlob.mime).catch(() => undefined);
+        }
+      }
+      rows = cached;
+    }
+  }
   return rows.sort((left, right) => left.createdAt - right.createdAt);
 }
 
@@ -213,16 +311,20 @@ export async function savePreset(input: NewPreset): Promise<SignaturePreset> {
     createdAt: existing?.createdAt ?? Date.now(),
   };
   await editDb.presets.put(row);
+  await writePresetToCache(row, input.blob);
   return row;
 }
 
 export async function deletePreset(id: string): Promise<void> {
   const row = await editDb.presets.get(id);
-  if (!row) return;
-  await editDb.transaction('rw', editDb.presets, editDb.blobs, async () => {
-    await editDb.blobs.delete(row.blobId);
-    await editDb.presets.delete(id);
-  });
+  const blobId = row?.blobId ?? `b${id}`;
+  if (row) {
+    await editDb.transaction('rw', editDb.presets, editDb.blobs, async () => {
+      await editDb.blobs.delete(row.blobId);
+      await editDb.presets.delete(id);
+    });
+  }
+  await removePresetFromCache(id, blobId);
 }
 
 /** Moves a document's edits to a new key — used when a save changes the content hash. */

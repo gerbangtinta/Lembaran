@@ -80,6 +80,7 @@ console.log('\n  license + notices copied to dist/, and the standard fonts to di
 // The manifest and the icons come from `public/` with the hub build. The worker is generated last,
 // over the finished site, so it precaches the hub *and* every reader's entry document.
 expect('manifest.webmanifest', 'The web app manifest');
+expect('share-sw.js', 'The share-target service worker script');
 for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
   expect(icon, `The icon ${icon}`);
 }
@@ -91,6 +92,7 @@ const { count: precached, size: precachedBytes } = await generateSW({
   // bundles, WASM and fonts are cached on first use instead, so installing does not download 20 MB.
   globPatterns: ['index.html', '*/index.html', 'manifest.webmanifest', 'icons/*.{png,svg}', 'apple-touch-icon.png'],
   swDest: join(DIST, 'sw.js'),
+  importScripts: ['/share-sw.js'],
   skipWaiting: true,
   clientsClaim: true,
   cleanupOutdatedCaches: true,

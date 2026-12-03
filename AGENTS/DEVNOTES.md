@@ -304,6 +304,16 @@ bound, when permission is granted again, and on reload — three moments that ac
 - `public/_headers` carries `manifest-src 'self'`, `worker-src 'self'`, `Cache-Control: no-cache` for `sw.js`
   and `application/manifest+json` for the manifest. A host that drops `_headers` still serves the app, but a
   cached `sw.js` is a cached app — keep the no-cache rule.
+- **PDF edit blobs & menus**: `Lembaran.Pdf/src/storage/edits.ts` stores `editDb.blobs` as `ArrayBuffer` bytes
+  (reconstructing `Blob` on read) so stamps/signatures survive reloads; `Menu.tsx` portals `.pdf-menu-list` to
+  `document.body` with `popover="manual"` so toolbar dropdowns never get trapped behind `.pdf-topbar`'s
+  stacking context. Items placed on added blank pages carry `blankId` (keyed separately from source-page numbers
+  in `feature/edit/store.ts` and `feature/save/bake.ts`) and render inside `PdfViewport`'s blank `PageSlot`.
+- **Share target (`POST /share`)**: `public/manifest.webmanifest` declares `share_target` for `.pdf`, `.docx`,
+  `.pptx`, `.xlsx`/`.xlsm`, and `.csv`/`.tsv`; `public/share-sw.js` (imported by `sw.js` via `importScripts`)
+  ingests the shared `File` into OPFS (`lembaran/sources/<sha256>.bin`) and redirects `303` directly to
+  `/<slug>/?path=...&name=...` — skipping the hub when the format is recognized, or falling back to `/` when
+  no file or an unknown format arrives.
 
 ## Deploy
 

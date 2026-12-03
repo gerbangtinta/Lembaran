@@ -382,6 +382,20 @@
   outline: none;
 }
 
+.pdf-run-input {
+  position: absolute;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px solid var(--lb-accent);
+  border-radius: 2px;
+  background: #fff;
+  color: #111;
+  font-family: inherit;
+  line-height: 1;
+  outline: none;
+  box-shadow: var(--lb-shadow-sm);
+}
+
 .pdf-page-error {
   margin: 0;
   padding: 12px;
@@ -728,6 +742,12 @@
   box-shadow: var(--lb-shadow);
 }
 
+.pdf-menu-list.is-portal {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+
 .pdf-menu-list button {
   padding: 7px 10px;
   border: 0;
@@ -774,7 +794,6 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 20;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -783,6 +802,12 @@
   border-radius: 999px;
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow);
+}
+
+.pdf-palette.is-portal {
+  position: fixed;
+  inset: auto;
+  margin: 0;
 }
 
 /* a page the record invented: paper, no glyphs — the slot holds the size, so the sheet fills it */
@@ -1000,6 +1025,12 @@
   background: #fff;
 }
 
+.pdf-edit-item.is-inline-edit .pdf-edit-text {
+  padding: 0;
+  line-height: 1;
+  white-space: pre;
+}
+
 .pdf-edit-text {
   position: absolute;
   inset: 0;
@@ -1117,7 +1148,8 @@
    cards below it move down every time it opens */
 .pdf-rail-menu {
   position: fixed;
-  z-index: 30;
+  inset: auto;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
