@@ -172,6 +172,13 @@ function App() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if ((event.ctrlKey || event.metaKey) && (event.key === '+' || event.key === '=' || event.key === '-' || event.key === '_' || event.key === '0')) {
+        event.preventDefault();
+        if (event.key === '+' || event.key === '=') zoomBy(1);
+        else if (event.key === '-' || event.key === '_') zoomBy(-1);
+        else setFit(true);
+        return;
+      }
       if (event.key === 'ArrowRight' || event.key === 'PageDown') stepPage(1);
       else if (event.key === 'ArrowLeft' || event.key === 'PageUp') stepPage(-1);
       else if (event.key === '+' || event.key === '=') zoomBy(1);
@@ -180,8 +187,17 @@ function App() {
       else return;
       event.preventDefault();
     };
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      zoomBy(event.deltaY < 0 ? 1 : -1);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('wheel', onWheel);
+    };
   }, [stepPage, zoomBy]);
 
   const error = loadError ?? renderError;

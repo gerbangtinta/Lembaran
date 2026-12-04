@@ -67,17 +67,32 @@ body {
 
 .cv-stage {
   flex: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 12px;
+  min-width: 0;
+  min-height: 0;
   padding: 16px;
   overflow: auto;
 }
 
+.cv-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: fit-content;
+  margin: 0 auto;
+}
+
 .cv-page {
+  display: block;
+  margin: 0 auto;
+  max-width: none;
+  flex-shrink: 0;
   background: #fff;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+
+.cv-btn.is-active {
+  border-color: var(--lb-accent, #4da3ff);
+  color: var(--lb-accent, #4da3ff);
 }
 
 .cv-note {
