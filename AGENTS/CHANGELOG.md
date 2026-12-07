@@ -7,6 +7,8 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
+- **Native Editable PowerPoint (`.pptx`) Writer & `Lembaran.Plugins/PptxWriter`.** Added a zero-dependency pure-OOXML `.pptx` document model and serializer inside `Lembaran.Pptx` (native editable shapes, rich text boxes, tables, vector bar charts, embedded images, and speaker notes — never flattened slide images) and exposed it as the framed `Lembaran.Plugins/PptxWriter` plugin (`/pptx-writer/`, contract v1).
+
 - **Sharp in-app pinch zoom & smoother scrolling.** Two-finger pinch on phones now zooms the PDF reader's own canvas sharply (locking out browser-level zoom), zooming on desktop re-renders the canvas immediately without waiting for a scroll, and adjacent pages stay pre-rendered so mobile scrolling shows pages immediately.
 
 - **Viewer-level Rotate & full mobile PDF editor.** A single **Rotate** button on both desktop and phone toolbars rotates the entire document view by 90° without modifying the saved PDF (per-page rotation stays in the thumbnail menu). On phones, a streamlined two-bar workspace now exposes drawing, text boxes, inline text editing, pictures, signatures/stamps, highlights, undo/redo, save, compress, search, zoom/fit, and a Pages drawer.

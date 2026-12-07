@@ -7,6 +7,13 @@ is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and r
 Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
 that were made instead of code.
 
+## 2026-12-08
+
+- **Native Editable `.pptx` Writer & Framed Plugin (`Lembaran.Pptx/src/feature/writer/{schema,serialize,serialize.test,index}.ts`, `Lembaran.Plugins/PptxWriter/`):**
+  - Added zero-dependency OOXML PresentationML + PKZIP writer (`serializePptx`) inside `@lembaran/pptx` (`PptxDeck`, `PptxSlide`, `PptxElement` union supporting shapes, gradients, drop shadows, rich text boxes, `<a:tbl>` tables, native vector bar/hbar charts, `<p:pic>` embedded media, and `notesSlide*.xml`).
+  - Added `Lembaran.Plugins/PptxWriter` (framed `/pptx-writer/` `postMessage` contract v1, `21.5 kB` raw / `6.34 kB` gzip) importing `@lembaran/pptx/writer`.
+  - Verified Lembaran gates: `typecheck` (0 errors across all workspaces), `test`, `licenses:check` (11 deps), `large-files:check`, `readers:check` (5 built).
+
 ## 2026-12-03
 
 - **In-app PDF pinch zoom, immediate post-zoom tile render & wider page window** (`Lembaran.UI`, `Lembaran.Pdf`, 2026-12-04):
