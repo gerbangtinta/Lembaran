@@ -48,6 +48,11 @@ export interface ShellProps {
   onCompress(): void;
   /** the original can be written at all: false means a copy is saved */
   canOverwrite: boolean;
+  /** AutoSave: off until the reader turns it on */
+  autoSave: boolean;
+  /** the document has a file AutoSave can write over */
+  autoSaveAvailable: boolean;
+  onToggleAutoSave(): void;
   onRotatePage(delta: 90 | -90): void;
   viewRotation: Rotation;
   onRotateView(): void;
@@ -136,6 +141,9 @@ export function PdfShell(props: ShellProps) {
             onSave={props.onSave}
             onCompress={props.onCompress}
             canOverwrite={props.canOverwrite}
+            autoSave={props.autoSave}
+            autoSaveAvailable={props.autoSaveAvailable}
+            onToggleAutoSave={props.onToggleAutoSave}
             onRotate={props.onRotatePage}
             viewRotation={props.viewRotation}
             onRotateView={props.onRotateView}

@@ -6,6 +6,7 @@ import type { Rotation } from '../../feature/edit';
 import { Icon, ThemeToggle } from '@lembaran/ui';
 import { IconButton } from '../library/IconButton';
 import { MenuButton, MenuItem } from './Menu';
+import { AutoSaveSwitch } from './AutoSaveSwitch';
 import type { EditTool } from '../layout/viewport/EditLayer';
 
 const COLORS: AnnotationColor[] = ['amber', 'green', 'blue', 'rose'];
@@ -40,6 +41,9 @@ export interface ToolbarProps {
   /** the compression window, apart from saving */
   onCompress(): void;
   canOverwrite: boolean;
+  autoSave: boolean;
+  autoSaveAvailable: boolean;
+  onToggleAutoSave(): void;
   onRotate(delta: 90 | -90): void;
   viewRotation: Rotation;
   onRotateView(): void;
@@ -88,6 +92,7 @@ export function PdfToolbar(props: ToolbarProps) {
   return (
     <div className="pdf-topbar" role="toolbar" aria-label="Reader controls">
       <div className="pdf-topbar-lead">
+        <AutoSaveSwitch on={props.autoSave} available={props.autoSaveAvailable} onToggle={props.onToggleAutoSave} />
         <IconButton
           icon="rail"
           label={props.railOpen ? 'Hide pages' : 'Show pages'}

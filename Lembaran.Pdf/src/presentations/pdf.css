@@ -1622,3 +1622,60 @@
     height: 160px;
   }
 }
+
+/* AutoSave switch (desktop top bar) */
+.pdf-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pdf-autosave:hover:not(:disabled) {
+  background: var(--lb-surface-2);
+}
+
+.pdf-autosave:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pdf-autosave-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--lb-border);
+  transition: background 0.15s;
+}
+
+.pdf-autosave-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.pdf-autosave.is-on .pdf-autosave-track {
+  background: var(--lb-accent, #2b7a4b);
+}
+
+.pdf-autosave.is-on .pdf-autosave-knob {
+  transform: translateX(14px);
+}
+
+.pdf-autosave-state {
+  min-width: 18px;
+}

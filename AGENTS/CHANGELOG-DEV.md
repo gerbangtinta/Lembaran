@@ -1340,3 +1340,8 @@ that were made instead of code.
   pinned version, license, measured raw→gzip size, and the reason it was chosen. A version bump
   re-measures in the same commit, and drift against `package-lock.json` and the build report fails the gate.
   Files: `AGENTS/FRAMEWORK.md`.
+
+## 2026-12-08
+
+- **PDF AutoSave, off by default.** New `Lembaran.Pdf/src/feature/autosave/` (`AUTOSAVE_DELAY` = 3000 ms, `loadAutoSave`/`storeAutoSave` on `localStorage` key `lembaran.pdf.autosave`; 4 unit tests). `App.tsx`: an effect writes the baked record through `writePdf({ overwrite: true })` after 3 s of no change to `edits.items`/`edits.plan`; it skips while saving, a dialog or a conflict is open, and after a failure waits for a new edit. A drive conflict opens the existing Save dialog's conflict choice. `canOverwrite` is resolved per document (`autoAvailable`); a copy-only document disables the switch. Desktop: `presentations/ui/AutoSaveSwitch.tsx` in `PdfToolbar` + rules in `pdf.css`. Phone: own switch row in `PdfMobileShell` 'more' sheet + `pdf-phone.css`. `ShellProps`/`ToolbarProps` gained `autoSave`, `autoSaveAvailable`, `onToggleAutoSave`. No new dependency, no network, no weight change measured.
+  Note: the pre-existing edit draft (`saveEdits`/`loadEdits` in `feature/edit/store.ts`) is a local cache of unsaved edits, not a write to the file; AutoSave is separate from it.

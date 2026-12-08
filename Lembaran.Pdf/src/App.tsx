@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocumentSource } from '@lembaran/framework';
 import { onZoomRequest, useIsMobile } from '@lembaran/ui';
 import { useAnnotations } from './feature/annotate';
-import { A4, rotateBy, sourceToDisplay, usePdfEdits, type Rotation } from './feature/edit';
+import { A4, rotateBy, sourceToDisplay, usePdfEdits, type PdfEditApi, type Rotation } from './feature/edit';
+import { AUTOSAVE_DELAY, loadAutoSave, storeAutoSave } from './feature/autosave';
 import { bakePdf, canOverwrite, forceSaveToDrive, reloadFromDrive, writePdf, SaveConflictError, type SaveOutcome } from './feature/save';
 import type { SaveChoice } from './presentations/ui/SaveDialog';
 import { SaveDialog } from './presentations/ui/SaveDialog';
@@ -94,6 +95,12 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
   const [saveResult, setSaveResult] = useState<string | null>(null);
   /** the original can be written: false means the browser will be asked where to put a copy */
   const [saveOver, setSaveOver] = useState(false);
+  const [autoSave, setAutoSave] = useState(loadAutoSave);
+  /** the document has a file AutoSave can write over */
+  const [autoAvailable, setAutoAvailable] = useState(false);
+  /** the record AutoSave last failed on: it waits for a new edit instead of retrying the same one */
+  const autoFailed = useRef<{ items: unknown; plan: unknown } | null>(null);
+  const editsRef = useRef<PdfEditApi | null>(null);
   /** compress works on the file with every edit baked in, which is made once when its window opens */
   const [compressOpen, setCompressOpen] = useState(false);
   const [baked, setBaked] = useState<Uint8Array | null>(null);
@@ -615,6 +622,69 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
     [announce, bakeRecord, current, settleSave],
   );
 
+  useEffect(() => {
+    let live = true;
+    setAutoAvailable(false);
+    if (current?.kind === 'opfs') {
+      void canOverwrite(current.path)
+        .catch(() => false)
+        .then((can) => live && setAutoAvailable(can));
+    }
+    return () => {
+      live = false;
+    };
+  }, [current]);
+
+  /** AutoSave: three quiet seconds after an edit, the file is written over without asking. */
+  useEffect(() => {
+    if (!autoSave || !autoAvailable || !current || !edits.dirty) return;
+    if (saving || saveOpen || conflict || compressOpen) return;
+    editsRef.current = edits;
+    const record = { items: edits.items, plan: edits.plan };
+    if (autoFailed.current?.items === record.items && autoFailed.current.plan === record.plan) return;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setSaving(true);
+        try {
+          const output = await bakeRecord();
+          const digest = await digestOf(output);
+          if (digest.length > 0 && digest === lastWrite.current) {
+            editsRef.current?.clear();
+            return;
+          }
+          const outcome = await writePdf({
+            bytes: output,
+            target: { path: current.kind === 'opfs' ? current.path : '', name: current.name, mime: 'application/pdf' },
+            overwrite: true,
+          });
+          if (outcome.kind !== 'file') throw new Error('the file could not be written over');
+          lastWrite.current = digest;
+          await settleSave(outcome);
+          announce(`AutoSaved ${current.name}`);
+        } catch (reason) {
+          autoFailed.current = record;
+          if (reason instanceof SaveConflictError) {
+            setConflict(true);
+            setSaveOpen(true);
+          } else {
+            announce(`AutoSave failed: ${reason instanceof Error ? reason.message : String(reason)}`);
+          }
+        } finally {
+          setSaving(false);
+        }
+      })();
+    }, AUTOSAVE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [announce, autoAvailable, autoSave, bakeRecord, compressOpen, conflict, current, edits.dirty, edits.items, edits.plan, saveOpen, saving, settleSave]);
+
+  const toggleAutoSave = useCallback(() => {
+    setAutoSave((on) => {
+      storeAutoSave(!on);
+      return !on;
+    });
+    autoFailed.current = null;
+  }, []);
+
   /** Keep this window's copy: read the drive's current version first, then replace it. */
   const saveOverConflict = useCallback(async () => {
     if (!current) return;
@@ -802,6 +872,9 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
                 ? 'Drag across the page to highlight · H or Esc finishes'
                 : undefined),
     onSave: () => void openSave(),
+    autoSave: autoSave && autoAvailable,
+    autoSaveAvailable: autoAvailable,
+    onToggleAutoSave: toggleAutoSave,
     onCompress: () => void openCompress(),
     canOverwrite: saveOver,
     onRotatePage: rotatePage,

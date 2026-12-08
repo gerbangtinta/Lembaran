@@ -192,6 +192,19 @@ export function PdfMobileShell(props: ShellProps) {
                 <span>{props.fullscreen.active ? 'Exit full' : 'Full screen'}</span>
               </button>
             )}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={props.autoSave}
+              className={`pdf-phone-autosave${props.autoSave ? ' is-on' : ''}`}
+              disabled={!props.autoSaveAvailable}
+              onClick={props.onToggleAutoSave}
+            >
+              <span>AutoSave{props.autoSaveAvailable ? '' : ' (needs a writable file)'}</span>
+              <span className="pdf-phone-autosave-track" aria-hidden="true">
+                <span className="pdf-phone-autosave-knob" />
+              </span>
+            </button>
             <div className="pdf-phone-theme-row">
               <span>Theme</span>
               <ThemeToggle />

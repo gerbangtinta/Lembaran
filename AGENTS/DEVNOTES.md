@@ -549,3 +549,7 @@ live beside it, so a read-only reader can still take notes.
   taller than the window and every fixed overlay too big; `width: calc(100vw / s); height: calc(100dvh / s)`
   beside it keeps the app inside the window at any scale. And a document inside the hub must **not** apply
   the scale again (`ownsScale()` in `appScale.ts` compares `window.top`), or 110% becomes 121%.
+
+## PDF AutoSave
+
+Off by default, stored in `localStorage` (`lembaran.pdf.autosave`). On: 3 s after the last edit, `App.tsx` bakes and overwrites the file (`writePdf` `overwrite: true`); only for documents `canOverwrite` accepts. Not the same as the edit draft cache in `feature/edit/store.ts`, which only keeps unsaved edits in IndexedDB. Desktop switch: `ui/AutoSaveSwitch.tsx`; phone: row in the 'more' sheet of `PdfMobileShell`.
