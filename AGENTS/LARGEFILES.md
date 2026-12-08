@@ -8,6 +8,6 @@ deleted by hand.
 | File | Lines | Area |
 | --- | --- | --- |
 | `Lembaran.Pdf/src/presentations/pdf.css` | 1681 | — |
-| `Lembaran.App/src/presentations/hub.css` | 1310 | — |
+| `Lembaran.App/src/presentations/hub.css` | 1307 | — |
 
 Threshold: 1000 lines.

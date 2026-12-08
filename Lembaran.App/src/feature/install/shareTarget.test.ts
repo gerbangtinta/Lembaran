@@ -8,7 +8,7 @@ interface ShareApi {
 }
 
 function loadShareHelper(): ShareApi {
-  const source = readFileSync(new URL('../../../../public/share-sw.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../../public/share-sw.js', import.meta.url), 'utf8');
   const sandbox: Record<string, unknown> = {
     URL,
     Response,

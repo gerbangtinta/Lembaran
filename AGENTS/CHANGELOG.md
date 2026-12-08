@@ -214,3 +214,7 @@ Planned for this version:
 - [ ] Read every third-party license that ships inside the app.
 - [x] Nothing native to install — the browser is the app.
 
+
+- **New logo.** Lembaran now uses logo 03 for the browser tab, the installed app icon and the iPhone home-screen icon.
+
+- **Header under the window bar.** The installed app's header is no longer cut in half by the title bar, and the header shows the new logo.

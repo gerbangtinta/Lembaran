@@ -96,7 +96,7 @@ for (const name of dependencies) {
 }
 
 // vendored fonts are not npm dependencies: each face and its licence must exist where it is served
-const FONTS_DIR = join(ROOT, 'public', 'fonts');
+const FONTS_DIR = join(ROOT, 'Lembaran.App', 'public', 'fonts');
 if (existsSync(join(FONTS_DIR, 'manifest.json'))) {
   const manifest = JSON.parse(readFileSync(join(FONTS_DIR, 'manifest.json'), 'utf8'));
   for (const family of manifest.families ?? []) {

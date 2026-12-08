@@ -72,16 +72,16 @@ for (const [from, to] of served) {
 
 // The standard-font substitutes are referenced as `/fonts/*` from every reader's CSS, so one copy
 // sits at the site root. Their licences travel inside the folder.
-cpSync(join(ROOT, 'public', 'fonts'), join(DIST, 'fonts'), { recursive: true });
+cpSync(join(ROOT, 'Lembaran.App', 'public', 'fonts'), join(DIST, 'fonts'), { recursive: true });
 expect('fonts/manifest.json', 'The font bundle');
 console.log('\n  license + notices copied to dist/, and the standard fonts to dist/fonts/');
 
 // ---- installable PWA -------------------------------------------------------------------------
-// The manifest and the icons come from `public/` with the hub build. The worker is generated last,
+// The manifest and the icons come from Lembaran.App/public/` with the hub build. The worker is generated last,
 // over the finished site, so it precaches the hub *and* every reader's entry document.
 expect('manifest.webmanifest', 'The web app manifest');
 expect('share-sw.js', 'The share-target service worker script');
-for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
+for (const icon of ['icons/icon-192.png', 'icons/lembaran_logo_03_512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
   expect(icon, `The icon ${icon}`);
 }
 

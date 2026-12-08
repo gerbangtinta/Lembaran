@@ -9,7 +9,7 @@ export default defineConfig({
   // the engine's WASM is 7.6 MB: it must be served, hashed and cached like any other asset
   assetsInclude: ['**/*.wasm'],
   // `/fonts/*` is copied to `dist/fonts` once by scripts/build-all.mjs; see Lembaran.Docs.
-  publicDir: resolve(import.meta.dirname, '../public'),
+  publicDir: resolve(import.meta.dirname, '../Lembaran.App/public'),
   build: {
     copyPublicDir: false,
     outDir: resolve(import.meta.dirname, '../dist/xlsx'),

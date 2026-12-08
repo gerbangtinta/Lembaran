@@ -16,9 +16,9 @@ export default defineConfig({
   plugins: [react()],
   resolve: { dedupe: ['react', 'react-dom'] },
   define: { __APP_VERSION__: JSON.stringify(version) },
-  // Site-root assets live in the repository's `public/`: `_headers` (COOP/COEP/CSP) and `/fonts`.
+  // Site-root assets live in the hub's `public/`: `_headers` (COOP/COEP/CSP) and `/fonts`.
   // The hub builds into the site root, so it is the one project that copies them into `dist/`.
-  publicDir: resolve(import.meta.dirname, '../public'),
+  publicDir: resolve(import.meta.dirname, './public'),
   build: {
     outDir: resolve(import.meta.dirname, '../dist'),
     emptyOutDir: true,

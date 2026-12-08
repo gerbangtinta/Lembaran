@@ -37,14 +37,11 @@
 }
 
 .hub-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--lb-accent);
-  color: var(--lb-accent-contrast);
+  object-fit: cover;
 }
 
 .hub-word {

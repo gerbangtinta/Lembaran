@@ -80,6 +80,7 @@ export default defineConfig(() => {
   const known = readers();
   return {
     root,
+  publicDir: join(root, 'Lembaran.App', 'public'),
     define: { __APP_VERSION__: JSON.stringify(version) },
     plugins: [react(), shortLinks(known), urls(known)],
     resolve: { dedupe: ['react', 'react-dom'] },

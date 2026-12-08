@@ -34,7 +34,7 @@ export default defineConfig({
   plugins: [react(), pdfjsAssets()],
   resolve: { dedupe: ['react', 'react-dom'] },
   // `/fonts/*` is copied to `dist/fonts` once by scripts/build-all.mjs; see Lembaran.Docs.
-  publicDir: resolve(import.meta.dirname, '../public'),
+  publicDir: resolve(import.meta.dirname, '../Lembaran.App/public'),
   build: {
     copyPublicDir: false,
     // absolute: a relative outDir resolves against the workspace folder

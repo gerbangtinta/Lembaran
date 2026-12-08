@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 // the manifest and the icons are the install identity: a typo here is an app the browser refuses
 // to install, and nothing in the UI can notice
-const file = (path: string) => new URL(`../../../../public/${path}`, import.meta.url);
+const file = (path: string) => new URL(`../../../public/${path}`, import.meta.url);
 
 interface Icon {
   src: string;

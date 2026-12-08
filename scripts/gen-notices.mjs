@@ -84,7 +84,7 @@ const groups = new Map();
 const appNotices = [];
 
 /** Vendored fonts are not npm dependencies; the manifest is their disclosure record. */
-const FONTS_MANIFEST = join(ROOT, 'public', 'fonts', 'manifest.json');
+const FONTS_MANIFEST = join(ROOT, 'Lembaran.App', 'public', 'fonts', 'manifest.json');
 const fontFamilies = existsSync(FONTS_MANIFEST)
   ? JSON.parse(readFileSync(FONTS_MANIFEST, 'utf8')).families ?? []
   : [];

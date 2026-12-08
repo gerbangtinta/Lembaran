@@ -42,12 +42,7 @@ export function HubShell({
     <div className="hub-shell">
       <header className="hub-bar">
         <div className="hub-brand">
-          <span className="hub-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 19c0-7.5 4.5-12 14-12 0 9.5-4.5 14-12 14H5Z" />
-              <path d="M5 19c2-4 5-7 9-9" />
-            </svg>
-          </span>
+          <img className="hub-mark" src="/icons/lembaran_logo_03_128.png" alt="" aria-hidden="true" />
           <span className="hub-word">Lembaran</span>
           <span className="lb-chip">{__APP_VERSION__}</span>
         </div>
