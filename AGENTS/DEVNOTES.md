@@ -18,7 +18,7 @@ npm run licenses:check # records, texts, copyleft gate
 npm run readers        # regenerate the hub's reader registry from the projects on disk
 npm run large-files    # regenerate AGENTS/LARGEFILES.md; :check fails when stale
 npm run notices        # regenerate THIRD-PARTY-NOTICES.md and the in-app list
-npm run icons          # redraw public/icons/* and apple-touch-icon.png (no image library)
+npm run icons          # verify Lembaran.App/public/icons/* and apple-touch-icon.png (--write on Windows resizes from logo_lembaran_512px.png)
 npm run gates          # all of the above
 ```
 

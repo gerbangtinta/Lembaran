@@ -42,7 +42,7 @@ export function HubShell({
     <div className="hub-shell">
       <header className="hub-bar">
         <div className="hub-brand">
-          <img className="hub-mark" src="/icons/lembaran_logo_03_128.png" alt="" aria-hidden="true" />
+          <img className="hub-mark" src="/icons/icon-128.png" alt="" aria-hidden="true" />
           <span className="hub-word">Lembaran</span>
           <span className="lb-chip">{__APP_VERSION__}</span>
         </div>

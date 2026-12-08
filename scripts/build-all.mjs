@@ -81,7 +81,7 @@ console.log('\n  license + notices copied to dist/, and the standard fonts to di
 // over the finished site, so it precaches the hub *and* every reader's entry document.
 expect('manifest.webmanifest', 'The web app manifest');
 expect('share-sw.js', 'The share-target service worker script');
-for (const icon of ['icons/icon-192.png', 'icons/lembaran_logo_03_512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
+for (const icon of ['icons/icon-128.png', 'icons/icon-192.png', 'icons/logo_lembaran_512px.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
   expect(icon, `The icon ${icon}`);
 }
 

@@ -49,7 +49,7 @@ export function HubMobileShell({
     <div className="hub-shell hub-shell-phone">
       <header className="hub-bar">
         <div className="hub-brand">
-          <img className="hub-mark" src="/icons/lembaran_logo_03_128.png" alt="" aria-hidden="true" />
+          <img className="hub-mark" src="/icons/icon-128.png" alt="" aria-hidden="true" />
           <span className="hub-word">Lembaran</span>
           <span className="lb-chip hub-version">{__APP_VERSION__}</span>
         </div>
