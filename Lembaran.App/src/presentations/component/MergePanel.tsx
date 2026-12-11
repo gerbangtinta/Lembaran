@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   hasDirectoryPicker,
   pickFilesFallback,
@@ -206,13 +206,17 @@ function PdfChecklist({ files, merge }: { files: readonly FolderFile[]; merge: M
 }
 
 export function MergePanel({ folder, onClose }: Props) {
-  const panel = useRef<HTMLDivElement>(null);
   const merge = useMerge(folder, onClose);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
-    panel.current?.scrollIntoView({ block: 'nearest' });
-  }, []);
+    const onKey = (event: KeyboardEvent) => {
+      // the preview is its own window; Escape closes that one first
+      if (event.key === 'Escape' && merge.preview === null) merge.close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [merge.close, merge.preview]);
 
   const readerReady = READERS.some((entry) => entry.id === 'pdf' && entry.available);
 
@@ -241,8 +245,11 @@ export function MergePanel({ folder, onClose }: Props) {
 
   return (
     <div
-      className="hub-merge-panel"
-      ref={panel}
+      className="hub-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) merge.close();
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -255,6 +262,13 @@ export function MergePanel({ folder, onClose }: Props) {
         merge.addFiles([...event.dataTransfer.files]);
       }}
     >
+      <div
+        className="hub-overlay-panel hub-merge-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Merge PDF"
+      >
+        <div className="hub-merge-panel">
       <header className="hub-merge-head">
         <div className="hub-merge-title">
           <h3>Merge PDF</h3>
@@ -495,6 +509,8 @@ export function MergePanel({ folder, onClose }: Props) {
           onClose={merge.closePreview}
         />
       )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -348,6 +348,21 @@
   font-size: 13.5px;
 }
 
+.hub-merge-phone-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.hub-merge-phone-dialog .hub-merge-phone {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+}
+
 .hub-merge-phone {
   display: flex;
   flex-direction: column;

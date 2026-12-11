@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   hasDirectoryPicker,
   pickFilesFallback,
@@ -26,6 +26,14 @@ export function MobileMergePanel({ folder, onClose }: Props) {
   const merge = useMerge(folder, onClose);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && merge.preview === null) merge.close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [merge.close, merge.preview]);
 
   const candidates = useMemo(() => {
     const all = mergeCandidates(folder.files);
@@ -65,7 +73,11 @@ export function MobileMergePanel({ folder, onClose }: Props) {
 
   return (
     <div
-      className="hub-merge-phone"
+      className="hub-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) merge.close();
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -78,6 +90,13 @@ export function MobileMergePanel({ folder, onClose }: Props) {
         merge.addFiles([...event.dataTransfer.files]);
       }}
     >
+      <div
+        className="hub-overlay-panel hub-merge-phone-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Merge PDF"
+      >
+        <div className="hub-merge-phone">
       <header className="hub-merge-phone-head">
         <div>
           <h3>Merge PDF</h3>
@@ -337,6 +356,8 @@ export function MobileMergePanel({ folder, onClose }: Props) {
           onClose={merge.closePreview}
         />
       )}
+        </div>
+      </div>
     </div>
   );
 }

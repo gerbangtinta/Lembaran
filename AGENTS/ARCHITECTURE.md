@@ -147,8 +147,9 @@ vertical slice of its own (`Lembaran.App/src/feature/merge/`), its GUI is the hu
 (`presentations/component/MergeCard`, `MergePanel`, `MergeHistory`, `MergePreview`, and the phone's
 `MobileMergePanel`), and its engine runs in a **dedicated worker** (`merge.worker.ts`) with `pdf-lib`
 inside that worker only. The hub still imports no reader: Preview is an **iframe** at the PDF reader's
-own URL, exactly like opening a document. The merge panel, history and preview are lazy chunks, and
-`pdf-lib` is fetched on the first merge, never with the hub's first load.
+own URL, exactly like opening a document. The merge panel and history are popup overlays, not
+sections that push the page down; both, and the preview, are lazy chunks, and `pdf-lib` is fetched on
+the first merge, never with the hub's first load.
 
 A bound folder's merged output is a real file in `<bound folder>/merge/`: the local directory is
 written through its handle (asking for `readwrite` at merge time, never at bind time), and a OneDrive

@@ -62,6 +62,14 @@ export function MergePreview({ name, bytes, onClose }: Props) {
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <div
         className="hub-overlay-panel hub-preview-panel"

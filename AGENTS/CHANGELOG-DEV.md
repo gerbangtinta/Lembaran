@@ -31,11 +31,12 @@ that were made instead of code.
   - Preview is the PDF reader in an iframe at a temporary `lembaran/preview/<uuid>.pdf` OPFS copy;
     `putPreview` / `clearPreviews` were added and the copy is removed when the window closes.
   - Measured: hub first load **120.4 → 122.2 kB gzip** (the 120 kB target was already 0.4 kB over
-    before this change), CSS **5.93 → 7.20 kB gzip**, merge worker **423.7 kB raw / 176.3 kB gzip**,
-    lazy chunks **1.3–4.6 kB gzip**; `pdf-lib` does not appear in the initial bundle.
+    before this change), CSS **5.93 → 7.31 kB gzip**, merge worker **423.7 kB raw / 176.3 kB gzip**,
+    lazy chunks **1.3–4.7 kB gzip**; `pdf-lib` does not appear in the initial bundle. The merge panel
+    and history are popup overlays; neither pushes the page down.
   - Verified: `npm run typecheck` clean; **45** framework tests, **26** hub tests (14 merge), all
     workspaces green; `licenses:check` (11 deps), `large-files:check` (2 files), `readers:check` (5),
-    `npm run build` (14.7 s). `AGENTS/LARGEFILES.md` regenerated for the 1,812-line `hub.css`.
+    `npm run build` (14.7 s). `AGENTS/LARGEFILES.md` regenerated for the 1,849-line `hub.css`.
 
 ## 2026-12-08
 

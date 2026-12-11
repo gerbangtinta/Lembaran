@@ -7,7 +7,7 @@ deleted by hand.
 
 | File | Lines | Area |
 | --- | --- | --- |
-| `Lembaran.App/src/presentations/hub.css` | 1812 | — |
+| `Lembaran.App/src/presentations/hub.css` | 1849 | — |
 | `Lembaran.Pdf/src/presentations/pdf.css` | 1681 | — |
 
 Threshold: 1000 lines.

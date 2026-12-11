@@ -4,7 +4,6 @@ import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { ClearRecents } from '../component/ClearRecents';
 import { InstallButton } from '../component/InstallButton';
-import { Loading } from '../component/Loading';
 import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
@@ -154,11 +153,6 @@ export function HubShell({
                 historyEnabled={historyEnabled}
               />
             </div>
-            {mergeOpen && (
-              <Suspense fallback={<Loading title="Opening Merge PDF" />}>
-                <MergePanel folder={folder} onClose={() => setMergeOpen(false)} />
-              </Suspense>
-            )}
           </section>
 
           <section className="hub-section" aria-label="Recently opened">
@@ -199,6 +193,12 @@ export function HubShell({
           </section>
         </div>
       </main>
+
+      {mergeOpen && (
+        <Suspense fallback={null}>
+          <MergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+        </Suspense>
+      )}
 
       {historyOpen && (
         <Suspense fallback={null}>

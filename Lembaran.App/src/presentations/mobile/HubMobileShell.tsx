@@ -5,7 +5,6 @@ import { ReaderCard } from '../component/ReaderCard';
 import { SearchIcon } from '../component/icons';
 import { ClearRecents } from '../component/ClearRecents';
 import { InstallButton } from '../component/InstallButton';
-import { Loading } from '../component/Loading';
 import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
@@ -166,24 +165,17 @@ export function HubMobileShell({
           </section>
         )}
 
-        <section
-          aria-label="Tools"
-          className="hub-tools-pane"
-          hidden={tab !== 'tools'}
-        >
-          <div className="hub-list">
-            <MergeCard
-              onOpen={() => setMergeOpen(true)}
-              onHistory={() => setHistoryOpen(true)}
-              historyEnabled={historyEnabled}
-            />
-          </div>
-          {mergeOpen && (
-            <Suspense fallback={<Loading title="Opening Merge PDF" />}>
-              <MobileMergePanel folder={folder} onClose={() => setMergeOpen(false)} />
-            </Suspense>
-          )}
-        </section>
+        {tab === 'tools' && (
+          <section aria-label="Tools" className="hub-tools-pane">
+            <div className="hub-list">
+              <MergeCard
+                onOpen={() => setMergeOpen(true)}
+                onHistory={() => setHistoryOpen(true)}
+                historyEnabled={historyEnabled}
+              />
+            </div>
+          </section>
+        )}
 
         {tab === 'recent' && (
           <section aria-label="Recently opened">
@@ -229,6 +221,12 @@ export function HubMobileShell({
           </section>
         )}
       </main>
+
+      {mergeOpen && (
+        <Suspense fallback={null}>
+          <MobileMergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+        </Suspense>
+      )}
 
       {historyOpen && (
         <Suspense fallback={null}>

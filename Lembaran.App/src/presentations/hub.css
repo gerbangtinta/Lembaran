@@ -327,6 +327,43 @@
   box-shadow: var(--lb-shadow-sm);
 }
 
+/* the tool is a popup, not a section that pushes the page down */
+.hub-merge-dialog {
+  width: min(980px, 94vw);
+  height: min(86vh, 900px);
+  max-height: 86vh;
+}
+
+.hub-merge-dialog .hub-merge-panel {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hub-merge-dialog .hub-merge-head,
+.hub-merge-dialog .hub-merge-foot {
+  position: sticky;
+  z-index: 1;
+  background: var(--lb-surface);
+}
+
+.hub-merge-dialog .hub-merge-head {
+  top: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lb-border);
+}
+
+.hub-merge-dialog .hub-merge-foot {
+  bottom: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--lb-border);
+}
+
 .hub-merge-head {
   display: flex;
   align-items: center;

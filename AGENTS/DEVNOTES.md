@@ -105,9 +105,9 @@ preview writes a temporary `lembaran/preview/<uuid>.pdf` and iframes `/pdf/` at 
 | `pdfjs-dist` (main + worker) | 1.71 MB | 0.50 MB |
 | Hub first load, before the merge card (2026-12-11) | 402.3 kB | 120.4 kB |
 | Hub first load, with the Tools card (2026-12-11) | 409.0 kB | **122.2 kB** |
-| Hub CSS after the merge panel (2026-12-11) | 42.8 kB | 7.20 kB |
+| Hub CSS after the merge popup (2026-12-11) | 43.5 kB | 7.31 kB |
 | Merge worker: `pdf-lib` + glue (2026-12-11) | 423.7 kB | **176.3 kB** |
-| Merge panel / history / preview lazy chunks (2026-12-11) | 10.8 / 3.5 / 11.6 kB | 3.0 / 1.3 / 4.6 kB |
+| Merge panel / history / preview lazy chunks (2026-12-11) | 11.5 / 3.5 / 12.1 kB | 3.2 / 1.3 / 4.7 kB |
 | `@betteroffice/xlsx` (engine) | 7.58 MB WASM | 2.91 MB |
 | `@betteroffice/pptx` (engine) | 6.15 MB WASM | 2.34 MB |
 | `@betteroffice/docx` read-only subset (not installed yet) | 10.65 MB | 4.03 MB |
@@ -469,8 +469,9 @@ live beside it, so a read-only reader can still take notes.
 - **History Delete removes the actual file.** It is inline-confirmed and refreshes the folder listing
   afterwards; there is no undo, so the confirmation wording says what disappears.
 - **The hub's 120 kB first-load target was already 0.4 kB over before this change.** The merge card and
-  section add 1.7 kB gzip; the heavy pieces are lazy chunks and the worker. Do not fold the merge panel
-  back into `HubShell`/`HubMobileShell`.
+  section add 1.7 kB gzip; the heavy pieces are lazy chunks and the worker. The panel is a popup
+  mounted at the shell root, not inline markup: folding it back into `HubShell`/`HubMobileShell`
+  would push the page down again and defeat the lazy chunk.
 
 - `tsconfig.json` extends `../tsconfig.base.json` - one level, not two, since the projects moved out of
   `packages/` and `apps/`. If that path breaks, `tsc` stops reading `noEmit` and **emits `.js` files into
