@@ -62,6 +62,83 @@ export function fakeChildren(driveId: string, itemId: string | null): CloudEntry
   return folders[`${driveId}:${itemId ?? ''}`] ?? [];
 }
 
+function childrenOf(driveId: string, folderId: string | null): CloudEntry[] {
+  const key = `${driveId}:${folderId ?? ''}`;
+  const known = folders[key];
+  if (known) return known;
+  const created: CloudEntry[] = [];
+  folders[key] = created;
+  return created;
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** A name the folder does not already hold, the way `conflictBehavior=rename` would resolve it. */
+function uniqueName(list: readonly CloudEntry[], wanted: string): string {
+  const taken = new Set(list.map((entry) => entry.name.toLowerCase()));
+  if (!taken.has(wanted.toLowerCase())) return wanted;
+  const dot = wanted.lastIndexOf('.');
+  const stem = dot > 0 ? wanted.slice(0, dot) : wanted;
+  const extension = dot > 0 ? wanted.slice(dot) : '';
+  for (let index = 2; ; index += 1) {
+    const candidate = `${stem} (${index})${extension}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+export function fakeEnsureFolder(
+  driveId: string,
+  parentId: string | null,
+  name: string,
+): CloudEntry {
+  const list = childrenOf(driveId, parentId);
+  const known = list.find((entry) => entry.folder && entry.name.toLowerCase() === name.toLowerCase());
+  if (known) return known;
+  const created: CloudEntry = {
+    id: newId('folder'),
+    name,
+    folder: true,
+    size: 0,
+    modifiedAt: Date.now(),
+    etag: '',
+  };
+  list.push(created);
+  return created;
+}
+
+export function fakeUpload(
+  driveId: string,
+  folderId: string,
+  name: string,
+  bytes: Uint8Array,
+): { itemId: string; etag: string } {
+  const list = childrenOf(driveId, folderId);
+  const finalName = uniqueName(list, name);
+  const id = newId('file');
+  list.push({
+    id,
+    name: finalName,
+    folder: false,
+    size: bytes.byteLength,
+    modifiedAt: Date.now(),
+    etag: 'v1',
+  });
+  written.set(id, bytes);
+  versions.set(id, 'v1');
+  return { itemId: id, etag: 'v1' };
+}
+
+export function fakeDelete(itemId: string): void {
+  for (const list of Object.values(folders)) {
+    const index = list.findIndex((entry) => entry.id === itemId);
+    if (index !== -1) list.splice(index, 1);
+  }
+  written.delete(itemId);
+  versions.delete(itemId);
+}
+
 async function bytesOf(): Promise<Uint8Array> {
   const response = await fetch('/samples/hello.pdf');
   if (!response.ok) throw new CloudError('offline', 'The sample file could not be read.');
@@ -75,9 +152,10 @@ export async function fakeRead(driveId: string, itemId: string): Promise<{ bytes
 }
 
 export function fakeStat(driveId: string, itemId: string): CloudEntry {
-  const known = [...(folders[`${driveId}:`] ?? []), ...(folders[`${driveId}:folder-reports`] ?? [])].find(
-    (entry) => entry.id === itemId,
-  );
+  const known = Object.entries(folders)
+    .filter(([key]) => key.startsWith(`${driveId}:`))
+    .flatMap(([, list]) => list)
+    .find((entry) => entry.id === itemId);
   return { ...(known ?? { id: itemId, name: 'file', folder: false, size: 0, modifiedAt: 0 }), etag: versionOf(itemId) };
 }
 

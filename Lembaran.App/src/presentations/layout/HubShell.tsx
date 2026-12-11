@@ -1,12 +1,22 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ThemeToggle, useAppScale } from '@lembaran/ui';
 import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { ClearRecents } from '../component/ClearRecents';
 import { InstallButton } from '../component/InstallButton';
+import { Loading } from '../component/Loading';
+import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { FolderLibrary } from './FolderLibrary';
+
+// The merge tool and its history are their own chunks: the hub's first load stays a launcher.
+const MergePanel = lazy(() =>
+  import('../component/MergePanel').then((module) => ({ default: module.MergePanel })),
+);
+const MergeHistory = lazy(() =>
+  import('../component/MergeHistory').then((module) => ({ default: module.MergeHistory })),
+);
 
 /** The hub on a wide screen: one bar to act from, then folder, readers and recents in that order. */
 export function HubShell({
@@ -23,8 +33,12 @@ export function HubShell({
   onDismissError,
 }: HubShellProps) {
   const [query, setQuery] = useState('');
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
   const appScale = useAppScale();
+  const historyEnabled =
+    folder.state === 'ready' && (folder.folder !== null || folder.driveFolder !== null);
 
   const readers = useMemo(
     () =>
@@ -128,6 +142,25 @@ export function HubShell({
             )}
           </section>
 
+          <section className="hub-section" aria-label="Tools">
+            <header className="hub-section-head">
+              <h2 className="lb-label">Tools</h2>
+              <span className="hub-count">1</span>
+            </header>
+            <div className="hub-grid">
+              <MergeCard
+                onOpen={() => setMergeOpen(true)}
+                onHistory={() => setHistoryOpen(true)}
+                historyEnabled={historyEnabled}
+              />
+            </div>
+            {mergeOpen && (
+              <Suspense fallback={<Loading title="Opening Merge PDF" />}>
+                <MergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+              </Suspense>
+            )}
+          </section>
+
           <section className="hub-section" aria-label="Recently opened">
             <header className="hub-section-head">
               <h2 className="lb-label">Recent</h2>
@@ -166,6 +199,12 @@ export function HubShell({
           </section>
         </div>
       </main>
+
+      {historyOpen && (
+        <Suspense fallback={null}>
+          <MergeHistory folder={folder} onClose={() => setHistoryOpen(false)} />
+        </Suspense>
+      )}
 
       <footer className="hub-foot">
         <span>Nothing is uploaded. A reader writes only the file you ask it to save.</span>

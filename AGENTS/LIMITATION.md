@@ -24,6 +24,12 @@ it does not promise a capability the app does not have.
 | PDF | recompress every kind of image | only `DCTDecode` JPEGs with no mask and no CMYK colour space are re-encoded; JPX or Flate images, masks and spot colours are left exactly as they are, and counted as untouched |
 | PDF | select text accurately on a page the reader rotated | the page is re-drawn turned inside a form XObject, so pdf.js reports the runs in the turned space and the text layer is approximate |
 | PDF | fill a whole document with overlays above roughly 150 MB | pdf-lib holds the document in memory; there is no streaming writer |
+| Merge PDF | choose a page range from each input | the tool takes whole PDFs and joins them in the order shown; splitting or selecting pages inside an input is not built |
+| Merge PDF | carry bookmarks, forms, comments, attachments, signatures or encryption into the result | `pdf-lib` copies pages into a new document; only the page content comes with them. A password-protected input is refused by name |
+| Merge PDF | keep History without a bound folder | the merged file is written into a real `merge/` folder inside the bound directory or OneDrive folder. An uploaded-only or one-off `webkitdirectory` selection has no folder to write to, so its result is memory-only, has no History, and is gone when the panel closes |
+| Merge PDF | merge more than 50 PDFs or 250 MB in one go | the whole set is held in memory to build the destination; above 100 MB the panel warns, and the hard guard is 50 files / 250 MB |
+| Merge PDF | write into a folder whose `readwrite` permission was refused, or into OneDrive while signed out | the merge still completes and offers Download; the result says it was not saved to the folder, and History has nothing to list |
+| Merge PDF (OneDrive) | pick PDFs from a subfolder of the bound drive folder | a drive is listed one level at a time, so Local shows the bound folder's own PDFs; bind the subfolder or use Upload for it |
 | PDF | shape a placed text box to its content | resizing changes the box the file wraps to, but the box does not grow by itself when the words need more room; text beyond the box is drawn, not clipped, in both the reader and the file |
 | PDF | undo a save | the record is cleared once the baked bytes are written, and the saved file becomes the new baseline |
 | PDF (phone) | place text, images or ink | the tools are on the desk first; the phone shell still reads, searches and highlights |
@@ -65,4 +71,4 @@ it does not promise a capability the app does not have.
 | --- | --- | --- |
 | Tests | no cross-app e2e | arrives with the assembly chunk (E) |
 | Tests | no automated install or offline test | `manifest.test.ts` checks the install identity and icon sizes, and the worker is proven by hand against `vite preview` (registration, caches, offline reload). A browser automation session suppresses `beforeinstallprompt`, so a real prompt cannot be asserted headlessly yet |
-| Weight | no size budget that fails a build | the GitHub Actions workflow runs the gates on every push and PR, but no budget is enforced yet. The hub entry chunk is **120.4 kB gzip**, 0.4 kB past the intended 120 kB, and the install slice is 1.66 kB of it |
+| Weight | no size budget that fails a build | the GitHub Actions workflow runs the gates on every push and PR, but no budget is enforced yet. The hub entry chunk is **122.2 kB gzip** after the Merge PDF card (it was already **120.4 kB**, 0.4 kB past the intended 120 kB, before it); the merge panel/history/preview are lazy chunks, and `pdf-lib` ships only in a **176.3 kB gzip** worker fetched on the first merge |

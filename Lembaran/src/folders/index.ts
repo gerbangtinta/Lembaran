@@ -1,13 +1,18 @@
 export {
   bindFolder,
+  ensureChildDirectory,
   ensureFolderPermission,
+  folderEntryNames,
   folderPermission,
   hasDirectoryPicker,
   listFolder,
   loadBoundFolder,
   pickFolderFallback,
+  pickReadableFolder,
   readFolderFile,
+  removeFolderEntry,
   unbindFolder,
+  writeFolderFile,
   type BoundFolder,
 } from './store';
 export {

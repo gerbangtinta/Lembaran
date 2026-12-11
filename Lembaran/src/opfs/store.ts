@@ -2,6 +2,7 @@ import { sha256Hex } from '../files/hash';
 
 const ROOT = 'lembaran';
 const SOURCES = 'sources';
+const PREVIEW = 'preview';
 
 export interface Ingested {
   name: string;
@@ -81,6 +82,40 @@ export async function clearSources(): Promise<void> {
     const root = await navigator.storage.getDirectory();
     const folder = await root.getDirectoryHandle(ROOT);
     await folder.removeEntry(SOURCES, { recursive: true }).catch(() => undefined);
+  } catch {
+    // no OPFS, or nothing stored yet
+  }
+}
+
+/** A random id that survives a browser without `crypto.randomUUID` (an insecure context). */
+function previewId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+/**
+ * A temporary copy for a preview: the PDF reader opens OPFS paths, so a merged result is written
+ * here just long enough to be looked at, then removed. It is deliberately not content-addressed:
+ * deleting a preview must never delete a real recent's source.
+ */
+export async function putPreview(bytes: Uint8Array, extension = 'pdf'): Promise<string> {
+  const path = `${ROOT}/${PREVIEW}/${previewId()}.${extension.replace(/^\./, '')}`;
+  const handle = await fileHandle(path, true);
+  const writable = await handle.createWritable();
+  await writable.write(new Uint8Array(bytes));
+  await writable.close();
+  return path;
+}
+
+/** Reclaims preview copies left behind by a reload or a closed tab. */
+export async function clearPreviews(): Promise<void> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(ROOT);
+    await folder.removeEntry(PREVIEW, { recursive: true }).catch(() => undefined);
   } catch {
     // no OPFS, or nothing stored yet
   }

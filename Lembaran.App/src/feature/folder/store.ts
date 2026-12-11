@@ -93,6 +93,8 @@ export interface BoundFolderApi {
   cancelSignIn(): void;
   signOut(): Promise<void>;
   reconnect(): Promise<void>;
+  /** Re-lists the bound folder without prompting; used after a merge writes into `merge/`. */
+  refresh(): Promise<void>;
   release(): Promise<void>;
   openDriveFolder(entry: CloudEntry): Promise<void>;
   driveParent(): Promise<void>;
@@ -309,6 +311,32 @@ export function useBoundFolder(): BoundFolderApi {
       setState('needs-permission');
     }
   }, [driveFolder, folder, list, showDriveFolder]);
+
+  /** A quiet re-list: only the current permission is used, so this never opens a prompt. */
+  const refresh = useCallback(async () => {
+    if (driveFolder) {
+      if (!account) return;
+      try {
+        await showDriveFolder(
+          driveFolder.driveId,
+          driveFolder.driveName,
+          driveFolder.itemId,
+          driveFolder.name,
+          [{ id: driveFolder.itemId, name: driveFolder.name }],
+          false,
+        );
+      } catch {
+        // leave the last good listing on screen
+      }
+      return;
+    }
+    if (!folder) return;
+    try {
+      if ((await folderPermission(folder.handle)) === 'granted') await list(folder.handle);
+    } catch {
+      // leave the last good listing on screen
+    }
+  }, [account, driveFolder, folder, list, showDriveFolder]);
 
   const release = useCallback(async () => {
     if (driveFolder) {
@@ -585,6 +613,7 @@ export function useBoundFolder(): BoundFolderApi {
     cancelSignIn,
     signOut,
     reconnect,
+    refresh,
     release,
     openDriveFolder,
     driveParent,

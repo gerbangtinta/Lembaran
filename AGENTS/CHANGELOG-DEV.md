@@ -7,6 +7,36 @@ is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and r
 Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
 that were made instead of code.
 
+## 2026-12-11
+
+- **Merge PDF hub tool (`Lembaran.App/src/feature/merge/`, `presentations/component/Merge*`, `mobile/MobileMergePanel`, `Lembaran/src/{folders,opfs,cloud}`):**
+  - Added a **Tools** section between Readers and Recent and a phone **Tools** tab. The card has
+    **Choose files** and a small **History** button; the panel, history and preview are lazy chunks, so
+    the hub's first load only grows by the card and section. New files: `feature/merge/{store,select,names,merge,merge.worker,client,history,index}.ts`
+    (+ `names.test.ts`, `select.test.ts`, `merge.test.ts`; 14 new tests), `MergeCard`, `MergePanel`,
+    `MergeHistory`, `MergePreview`, `MobileMergePanel`.
+  - Selection is tick-order and reorderable: bound-folder PDFs in a filterable checklist (outputs under
+    `merge/` excluded), or uploads by drop, multi-file picker or one-off native directory picker.
+    Guarded at 50 PDFs / 250 MB, warning above 100 MB.
+  - The merge runs in `merge.worker.ts` with **`pdf-lib` 1.17.1 (MIT, already recorded)**. `PdfMerger`
+    keeps one destination open, copies one source at a time, reports progress after each, and transfers
+    each input and the result as an `ArrayBuffer`. Encrypted/corrupt inputs are refused by file name.
+  - A bound local folder gets `<bound>/merge/<name>.pdf`; `readwrite` is requested on the Merge click,
+    not at bind. A bound OneDrive folder gets a `merge` child through Graph
+    (`ensureChildFolder`/`uploadFile`), with `fakeEnsureFolder`/`fakeUpload`/`fakeDelete` for
+    `?drive=fake`. History reads that folder (`listFolder` / `listChildren`) and supports Preview,
+    Download and **Delete** (local `removeFolderEntry`, drive `deleteItem`). No bound folder (or the
+    one-off `webkitdirectory` fallback) means a memory-only result with Preview / Download / Close and
+    no History.
+  - Preview is the PDF reader in an iframe at a temporary `lembaran/preview/<uuid>.pdf` OPFS copy;
+    `putPreview` / `clearPreviews` were added and the copy is removed when the window closes.
+  - Measured: hub first load **120.4 → 122.2 kB gzip** (the 120 kB target was already 0.4 kB over
+    before this change), CSS **5.93 → 7.20 kB gzip**, merge worker **423.7 kB raw / 176.3 kB gzip**,
+    lazy chunks **1.3–4.6 kB gzip**; `pdf-lib` does not appear in the initial bundle.
+  - Verified: `npm run typecheck` clean; **45** framework tests, **26** hub tests (14 merge), all
+    workspaces green; `licenses:check` (11 deps), `large-files:check` (2 files), `readers:check` (5),
+    `npm run build` (14.7 s). `AGENTS/LARGEFILES.md` regenerated for the 1,812-line `hub.css`.
+
 ## 2026-12-08
 
 - **Hub logo & install icons rebuilt from `logo_lembaran_512px.png`** (`Lembaran.App`, `index.html`, `scripts/`). Removed old `lembaran_logo_0{1,2,3}_*` references and generated `Lembaran.App/public/icons/icon-128.png` (`39,404` B), `icon-192.png` (`79,127` B), `icon-maskable-512.png` (`317,893` B, 10% padded on `#2c6a43`), and `Lembaran.App/public/apple-touch-icon.png` (`47,816` B, 180×180, 10% padded on `#2c6a43`) from `Lembaran.App/public/icons/logo_lembaran_512px.png` (`316,850` B, 512×512). Updated `index.html`, `Lembaran.App/index.html`, `Lembaran.App/public/manifest.webmanifest`, `HubShell.tsx`, `HubMobileShell.tsx`, `scripts/make-icons.mjs` (added `--write` flag on Windows via `System.Drawing` while preserving cross-platform existence checks), and `scripts/build-all.mjs`. Verified: `node scripts/make-icons.mjs --write`, `npm run icons`, and `npm run gates` (`typecheck`, `test` across 8 workspaces including `manifest.test.ts`, `licenses:check`, `large-files:check`, `readers:check`, `build` in `11.9 s`, `sw.js` `21.8 kB` raw / `7.6 kB` gzip, `12` precached files / `787.7 kB`).

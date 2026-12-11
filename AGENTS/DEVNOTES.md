@@ -64,9 +64,9 @@ Starting a plain `vite` inside one project serves only that folder, and the hub'
 
 | Project | Package | Job |
 | --- | --- | --- |
-| `Lembaran` | `@lembaran/framework` | platform only: `adapter/` contract, `files/` pick + hash, `opfs/` source store, `handles/` Dexie store, `licenses/` notice data. **No React, no CSS, no component.** |
+| `Lembaran` | `@lembaran/framework` | platform only: `adapter/` contract, `files/` pick + hash, `folders/` bind/list/write, `opfs/` source + preview store, `handles/` Dexie store, `cloud/` drive access, `licenses/` notice data. **No React, no CSS, no component.** |
 | `Lembaran.UI` | `@lembaran/ui` | reusable GUI: theme tokens (pastel green default, light, dark), `ThemeProvider`, `ThemeToggle`, `useIsDesktop` / `useIsMobile` / `useIsFullscreen`, the reader frames — `shell/desktop/ReaderShell` and `shell/mobile/PhoneShell` (with `mobile/phone.css`) — and `src/components/` — the rail (`SidePanel`, `PanelItem`, `RailThumb`), `Surface`, `Toolbar`, `StatusBar`, `PropertiesPanel` | draw a document, or know a format |
-| `Lembaran.App` | `@lembaran/app` | the hub: `feature/{choose,embed,recents}`, `presentations/{layout,component,mobile}` |
+| `Lembaran.App` | `@lembaran/app` | the hub: `feature/{choose,embed,recents,folder,merge}`, `presentations/{layout,component,mobile}`; the merge engine is its own worker, and no reader is imported |
 | `Lembaran.Pdf` | `@lembaran/pdf` | the reader: `feature/{open,paginate,zoom,search,annotate,fullscreen,shortcuts}`, `storage/annotations.ts`, `presentations/{layout/viewport,ui,component,mobile}` |
 | `Lembaran.Csv` | `@lembaran/csv` | the reader: `feature/{open,grid}`, `presentations/{layout/viewport,ui,mobile}` |
 | `Lembaran.Docs` | `@lembaran/docs` | the reader: `feature/{open,render,zoom,paginate,find}`, `presentations/{layout/viewport,ui,mobile}` |
@@ -91,11 +91,23 @@ Verified on a generated two-page PDF: dropped on the hub -> iframe at
 `/Lembaran.Pdf/index.html?path=lembaran/sources/<sha>.bin` -> both pages painted, text selectable,
 find "banana" -> 2 hits, jumping to page 2. Resource timeline: **83 requests, zero external hosts.**
 
+**Merge** is a second path, from the hub's Tools section: ticked `FolderFile`s and uploaded `File`s
+become `MergePick`s (order is the merge order) -> `readPick` reads one file at a time -> the bytes are
+transferred to `merge.worker.ts` -> `PdfMerger` copies pages into one `PDFDocument` -> the result is
+written to `<bound>/merge/` through the folder handle (or uploaded into a drive `merge` child) and the
+same bytes are kept for Download. With no bound folder the bytes stay in the panel's memory only. A
+preview writes a temporary `lembaran/preview/<uuid>.pdf` and iframes `/pdf/` at it; closing removes it.
+
 ## Measured facts (2026-11-24)
 
 | | raw | gzip |
 | --- | --- | --- |
 | `pdfjs-dist` (main + worker) | 1.71 MB | 0.50 MB |
+| Hub first load, before the merge card (2026-12-11) | 402.3 kB | 120.4 kB |
+| Hub first load, with the Tools card (2026-12-11) | 409.0 kB | **122.2 kB** |
+| Hub CSS after the merge panel (2026-12-11) | 42.8 kB | 7.20 kB |
+| Merge worker: `pdf-lib` + glue (2026-12-11) | 423.7 kB | **176.3 kB** |
+| Merge panel / history / preview lazy chunks (2026-12-11) | 10.8 / 3.5 / 11.6 kB | 3.0 / 1.3 / 4.6 kB |
 | `@betteroffice/xlsx` (engine) | 7.58 MB WASM | 2.91 MB |
 | `@betteroffice/pptx` (engine) | 6.15 MB WASM | 2.34 MB |
 | `@betteroffice/docx` read-only subset (not installed yet) | 10.65 MB | 4.03 MB |
@@ -442,6 +454,23 @@ live beside it, so a read-only reader can still take notes.
   signature take.
 - **pdf-lib cannot embed a page with no contents.** `embedPage` throws "Can't embed page with missing Contents";
   the bake checks `page.node.Contents()` and writes an empty page of the right size instead.
+- **Merge output lives in a real `merge/` folder, so the Folder section sees it too.** That is deliberate:
+  the files are ordinary PDFs and can be opened or deleted there. The merge checklist excludes paths
+  under `merge/`; forgetting that would offer the tool its own output.
+- **`pdf-lib` belongs to `merge.worker.ts` only.** The panel must import `client.ts` and never
+  `merge.ts`; an accidental import would put a 400 kB writer in the hub's first load.
+- **Binding a folder is still read-only.** The merge asks for `readwrite` inside the Merge click, so
+  the first write is a second permission prompt; a denial produces a downloadable result, not a failure.
+- **A preview is a temporary OPFS copy, not a recent.** `putPreview` writes a fresh
+  `lembaran/preview/<uuid>.pdf`; `removeSource` on close is safe because that path is not
+  content-addressed and never shares a real source. `clearPreviews()` sweeps a crashed tab's leftovers.
+- **A merge with no bound folder is memory-only.** Closing the panel is the delete button; no OPFS
+  copy and no History row should survive it.
+- **History Delete removes the actual file.** It is inline-confirmed and refreshes the folder listing
+  afterwards; there is no undo, so the confirmation wording says what disappears.
+- **The hub's 120 kB first-load target was already 0.4 kB over before this change.** The merge card and
+  section add 1.7 kB gzip; the heavy pieces are lazy chunks and the worker. Do not fold the merge panel
+  back into `HubShell`/`HubMobileShell`.
 
 - `tsconfig.json` extends `../tsconfig.base.json` - one level, not two, since the projects moved out of
   `packages/` and `apps/`. If that path breaks, `tsc` stops reading `noEmit` and **emits `.js` files into

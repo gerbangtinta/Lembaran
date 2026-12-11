@@ -7,6 +7,8 @@ What the app can do, by version, in plain terms. The code-level record is
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.
 
+- **Merge PDF.** A new **Tools** section sits between Readers and Recent, with a **Merge PDF** card. Tick PDFs from a folder bound on this device or inside OneDrive, or upload them from the PC by dropping them or choosing a folder, then put them in the order you want and merge. A bound folder keeps the result in its own **`merge`** folder, and a small **History** button on the card lists those merged PDFs — Preview, Download, or Delete. With no folder bound, nothing is kept: the result has Preview, Download and Close, and closing it throws it away. The merge runs in the browser in its own worker, and Preview opens the reader in a window; reading a OneDrive-bound folder goes only to Microsoft, exactly as the Folder section already does.
+
 - **Refreshed Lembaran app logo and install icons.** Rebuilt the hub header mark, browser favicon, iOS home-screen icon, and installable app icons from the updated Lembaran logo.
 
 - **PDF AutoSave.** A Microsoft-style **AutoSave** switch (off by default) in the PDF toolbar, and an **AutoSave** on/off row in the phone's **...** menu. When on, edits are written over the file 3 seconds after you stop; if the drive's copy changed, it stops and asks. It needs a file that can be written over, otherwise the switch is greyed out. Your choice is remembered on this device.

@@ -1,16 +1,25 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ThemeToggle } from '@lembaran/ui';
 import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { SearchIcon } from '../component/icons';
 import { ClearRecents } from '../component/ClearRecents';
 import { InstallButton } from '../component/InstallButton';
+import { Loading } from '../component/Loading';
+import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { MobileFolderList } from './MobileFolderList';
 import './hub-phone.css';
 
-type Tab = 'readers' | 'folder' | 'recent';
+const MobileMergePanel = lazy(() =>
+  import('./MobileMergePanel').then((module) => ({ default: module.MobileMergePanel })),
+);
+const MergeHistory = lazy(() =>
+  import('../component/MergeHistory').then((module) => ({ default: module.MergeHistory })),
+);
+
+type Tab = 'readers' | 'folder' | 'tools' | 'recent';
 
 /** A phone gets one column and one section at a time: tabs instead of a long scroll. */
 export function HubMobileShell({
@@ -28,7 +37,11 @@ export function HubMobileShell({
 }: HubShellProps) {
   const [tab, setTab] = useState<Tab>('readers');
   const [query, setQuery] = useState('');
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
+  const historyEnabled =
+    folder.state === 'ready' && (folder.folder !== null || folder.driveFolder !== null);
 
   // the same search the desk has: it filters readers and the bound folder's files
   const readers = useMemo(
@@ -96,6 +109,15 @@ export function HubMobileShell({
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'tools'}
+          className={tab === 'tools' ? 'hub-tab is-on' : 'hub-tab'}
+          onClick={() => setTab('tools')}
+        >
+          Tools
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'recent'}
           className={tab === 'recent' ? 'hub-tab is-on' : 'hub-tab'}
           onClick={() => setTab('recent')}
@@ -144,6 +166,25 @@ export function HubMobileShell({
           </section>
         )}
 
+        <section
+          aria-label="Tools"
+          className="hub-tools-pane"
+          hidden={tab !== 'tools'}
+        >
+          <div className="hub-list">
+            <MergeCard
+              onOpen={() => setMergeOpen(true)}
+              onHistory={() => setHistoryOpen(true)}
+              historyEnabled={historyEnabled}
+            />
+          </div>
+          {mergeOpen && (
+            <Suspense fallback={<Loading title="Opening Merge PDF" />}>
+              <MobileMergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+            </Suspense>
+          )}
+        </section>
+
         {tab === 'recent' && (
           <section aria-label="Recently opened">
             {recents.length > 0 && (
@@ -188,6 +229,12 @@ export function HubMobileShell({
           </section>
         )}
       </main>
+
+      {historyOpen && (
+        <Suspense fallback={null}>
+          <MergeHistory folder={folder} onClose={() => setHistoryOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -84,6 +84,25 @@ export function pickFileFallback(extensions: string[], mimes: string[]): Promise
   });
 }
 
+/** The fallback for choosing several files at once; used by the merge tool's upload tab. */
+export function pickFilesFallback(extensions: string[], mimes: string[]): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = [...extensions.map((e) => `.${e}`), ...mimes].join(',');
+    input.style.display = 'none';
+    const done = (files: File[]) => {
+      input.remove();
+      resolve(files);
+    };
+    input.addEventListener('change', () => done([...(input.files ?? [])]), { once: true });
+    input.addEventListener('cancel', () => done([]), { once: true });
+    document.body.append(input);
+    input.click();
+  });
+}
+
 export async function readHandleBytes(handle: FileSystemFileHandle): Promise<Uint8Array> {
   const file = await handle.getFile();
   return new Uint8Array(await file.arrayBuffer());

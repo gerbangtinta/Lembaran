@@ -45,6 +45,16 @@ export function toEntry(item: GraphItem): CloudEntry {
   };
 }
 
+/** The child folder with this name, case-insensitively; null when the folder has no such child. */
+export function findChildFolder(
+  entries: readonly CloudEntry[],
+  name: string,
+): CloudEntry | null {
+  return (
+    entries.find((entry) => entry.folder && entry.name.toLowerCase() === name.toLowerCase()) ?? null
+  );
+}
+
 /**
  * One page of a listing added to what is already collected: ids collapse (a page can repeat an item when the
  * folder changes under the walk) and the cap is honoured, so a folder cannot grow into a hang.

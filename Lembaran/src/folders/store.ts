@@ -25,8 +25,8 @@ declare global {
   // Not in every lib.dom revision yet; Chromium ships both.
   interface FileSystemDirectoryHandle {
     values(): AsyncIterableIterator<FileSystemHandle>;
-    queryPermission?(descriptor?: { mode?: 'read' }): Promise<PermissionState>;
-    requestPermission?(descriptor?: { mode?: 'read' }): Promise<PermissionState>;
+    queryPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
+    requestPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>;
   }
 }
 
@@ -34,16 +34,68 @@ export function hasDirectoryPicker(): boolean {
   return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 }
 
-/** Asks for read permission again. Must run inside a user gesture, or the browser refuses. */
+/**
+ * Asks for permission again. Must run inside a user gesture, or the browser refuses.
+ * `readwrite` is only asked for when a merged PDF is about to be written into the folder;
+ * binding the folder itself never asks for more than read.
+ */
 export async function ensureFolderPermission(
   handle: FileSystemDirectoryHandle,
+  mode: 'read' | 'readwrite' = 'read',
 ): Promise<PermissionState> {
   const query = handle.queryPermission;
   const request = handle.requestPermission;
   if (!query || !request) return 'granted';
-  const descriptor = { mode: 'read' as const };
+  const descriptor = { mode };
   if ((await query.call(handle, descriptor)) === 'granted') return 'granted';
   return request.call(handle, descriptor);
+}
+
+/** The names directly inside a folder, for choosing a free file name before writing. */
+export async function folderEntryNames(directory: FileSystemDirectoryHandle): Promise<string[]> {
+  const names: string[] = [];
+  for await (const entry of directory.values()) names.push(entry.name);
+  return names;
+}
+
+/**
+ * Opens (or makes) a named child folder. The merge tool keeps its output in `merge/`; a plain file
+ * with that name is a conflict the user can understand, never a crash.
+ */
+export async function ensureChildDirectory(
+  parent: FileSystemDirectoryHandle,
+  name: string,
+  create = true,
+): Promise<FileSystemDirectoryHandle> {
+  try {
+    return await parent.getDirectoryHandle(name, { create });
+  } catch (reason) {
+    if (reason instanceof DOMException && reason.name === 'TypeMismatchError') {
+      throw new Error(`A file named “${name}” already lives in this folder, so the folder cannot be used.`);
+    }
+    throw reason;
+  }
+}
+
+/** Writes bytes to a named file inside an already-open folder. */
+export async function writeFolderFile(
+  directory: FileSystemDirectoryHandle,
+  name: string,
+  bytes: Uint8Array,
+): Promise<FileSystemFileHandle> {
+  const handle = await directory.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(new Uint8Array(bytes));
+  await writable.close();
+  return handle;
+}
+
+/** Deletes one file or folder name from an already-open folder. */
+export async function removeFolderEntry(
+  directory: FileSystemDirectoryHandle,
+  name: string,
+): Promise<void> {
+  await directory.removeEntry(name, { recursive: false });
 }
 
 /** Permission without a prompt: tells the hub whether to show files or a Reconnect button. */
@@ -184,6 +236,25 @@ export function pickFolderFallback(extensions: readonly string[]): Promise<Folde
     document.body.append(input);
     input.click();
   });
+}
+
+/**
+ * A folder picked for one job — the merge tool's “Choose folder” — not bound and not remembered.
+ * The native picker is used where it exists; `webkitdirectory` is the fallback. An empty result
+ * means either “the user cancelled” or “that folder holds nothing readable”.
+ */
+export async function pickReadableFolder(extensions: readonly string[]): Promise<FolderFile[]> {
+  if (window.showDirectoryPicker) {
+    let handle: FileSystemDirectoryHandle;
+    try {
+      handle = await window.showDirectoryPicker({ id: 'lembaran-merge-folder', mode: 'read' });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return [];
+      throw error;
+    }
+    return listFolder(handle, extensions);
+  }
+  return pickFolderFallback(extensions);
 }
 
 /** Bytes for one listing entry, wherever they came from. */

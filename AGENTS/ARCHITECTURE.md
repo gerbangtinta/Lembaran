@@ -127,7 +127,8 @@ directory picker at all lists a one-off `<input webkitdirectory>` pick (subfolde
 
 ## The hub
 
-`Lembaran.App` is a launcher and nothing else: it never imports a reader, it only iframes one. Its own
+`Lembaran.App` is a launcher and the dev surface: it never imports a reader, it only iframes one. It may
+host a document utility that is not a reader — Merge PDF is the first, described below. Its own
 layout is split the way every other surface is — `presentations/layout/HubShell` (sticky bar, sections,
 bound folder, readers, recents) and `presentations/mobile/HubMobileShell` (one column, three tabs) share
 only `presentations/props.ts` and the `ReaderCard` component. The folder is likewise two files:
@@ -138,6 +139,23 @@ the window over a blurred, darkened page, where it can also flatten the whole tr
 a phone needs no such dialog because the folder already owns a whole tab. The
 palette comes from `Lembaran.UI/src/theme/tokens.css`: pastel green ground, a darker green for actions, clay
 for marks, and one deliberate white, `--lb-paper`, which is the sheet a document is drawn on.
+
+### Hub tools
+
+The hub may host a **document utility that is not a reader** — the first is **Merge PDF**. It is a
+vertical slice of its own (`Lembaran.App/src/feature/merge/`), its GUI is the hub's
+(`presentations/component/MergeCard`, `MergePanel`, `MergeHistory`, `MergePreview`, and the phone's
+`MobileMergePanel`), and its engine runs in a **dedicated worker** (`merge.worker.ts`) with `pdf-lib`
+inside that worker only. The hub still imports no reader: Preview is an **iframe** at the PDF reader's
+own URL, exactly like opening a document. The merge panel, history and preview are lazy chunks, and
+`pdf-lib` is fetched on the first merge, never with the hub's first load.
+
+A bound folder's merged output is a real file in `<bound folder>/merge/`: the local directory is
+written through its handle (asking for `readwrite` at merge time, never at bind time), and a OneDrive
+folder gets a `merge` child through Graph. A merge with no bound folder stays in memory and is gone
+when the panel closes, so it has no History. The preview is a temporary `lembaran/preview/<id>.pdf`
+OPFS copy, removed when the window closes; the merged file itself is the record, not a copy in the
+page.
 
 ## Cloud drives (OneDrive built; Google Drive not started)
 
@@ -219,6 +237,7 @@ A new capability that parses or lays out belongs on the worker side of the adapt
 | If it… | It belongs in |
 | --- | --- |
 | opens, stores or finds a file | `Lembaran/{files,handles,opfs}` |
+| is a hub-level document utility that writes a file (merge, split) | `Lembaran.App/src/feature/<tool>/`, with its engine in its own worker and no reader import; its GUI is the hub's |
 | lets the user bind a folder, list it, or re-ask for permission | `Lembaran/src/folders/` — the UI state hook lives in `Lembaran.App/src/feature/folder/` |
 | talks to a storage provider (OAuth, delta, write-back) | `Lembaran/src/cloud/`, behind the same `DocumentSource` seam — never inside a format |
 | is a capability (zoom, paginate, search, notes, sheets, grid) | `Lembaran.<Format>/src/feature/<name>/` |

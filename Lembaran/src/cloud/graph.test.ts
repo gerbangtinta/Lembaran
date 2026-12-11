@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudErrorFor, collectPage, primaryDrives, toEntry, uploadChunks } from './graph';
+import { cloudErrorFor, collectPage, findChildFolder, primaryDrives, toEntry, uploadChunks } from './graph';
 
 const item = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, ...extra });
 
@@ -29,6 +29,15 @@ describe('a drive listing', () => {
     expect(bare.size).toBe(0);
     expect(bare.modifiedAt).toBe(0);
     expect(bare.etag).toBe('');
+  });
+
+  it('finds the merge folder by name, ignoring a file with the same name', () => {
+    const entries = [
+      toEntry(item('file', 'merge.pdf', { file: {} })),
+      toEntry(item('folder', 'Merge', { folder: {} })),
+    ];
+    expect(findChildFolder(entries, 'merge')?.id).toBe('folder');
+    expect(findChildFolder(entries, 'missing')).toBeNull();
   });
 
   it('collapses a repeated id and stops at the cap', () => {

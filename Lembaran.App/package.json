@@ -6,7 +6,8 @@
     "type":  "module",
     "dependencies":  {
                          "@lembaran/framework":  "*",
-                         "@lembaran/ui":  "*"
+                         "@lembaran/ui":  "*",
+                         "pdf-lib":  "^1.17.1"
                      },
     "scripts":  {
                     "dev": "vite --config ../vite.dev.config.ts",

@@ -285,6 +285,511 @@
   box-shadow: none;
 }
 
+/* a card can carry two actions: open it, or look at what it kept */
+.hub-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.hub-card-actions .hub-card-open {
+  margin-top: 0;
+}
+
+.hub-card-history {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.hub-card p code {
+  font-family: var(--lb-mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lb-text) 8%, transparent);
+}
+
+/* ---- tools: merge PDF ---- */
+
+.hub-merge-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 14px;
+  border: 1px solid var(--lb-border-strong);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lb-surface) 82%, var(--lb-bg));
+  box-shadow: var(--lb-shadow-sm);
+}
+
+.hub-merge-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hub-merge-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+}
+
+.hub-merge-title h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hub-merge-folder {
+  font-family: var(--lb-mono);
+  font-size: 11.5px;
+  color: var(--lb-text-dim);
+}
+
+.hub-merge-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lb-border);
+  border-radius: 9px;
+  background: var(--lb-surface-2);
+}
+
+.hub-merge-head > .lb-ghost {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.hub-merge-message {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--lb-surface-2);
+}
+
+.hub-note-danger {
+  color: var(--lb-danger);
+}
+
+.hub-merge-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.hub-merge-source,
+.hub-merge-order {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--lb-border);
+  border-radius: 12px;
+  background: var(--lb-surface);
+}
+
+.hub-merge-source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-merge-source-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hub-merge-source-folder {
+  font-family: var(--lb-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--lb-text-dim);
+}
+
+.hub-merge-search {
+  min-height: 30px;
+  font-size: 12.5px;
+}
+
+.hub-merge-select-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-merge-select-all .lb-ghost {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.hub-merge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--lb-border);
+  border-radius: 10px;
+}
+
+.hub-merge-list li + li {
+  border-top: 1px solid var(--lb-border);
+}
+
+.hub-merge-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 12.8px;
+}
+
+.hub-merge-row:hover {
+  background: var(--lb-surface-2);
+}
+
+.hub-merge-row.is-picked {
+  background: color-mix(in srgb, var(--lb-accent) 10%, var(--lb-surface));
+}
+
+.hub-merge-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--lb-accent);
+}
+
+.hub-merge-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hub-merge-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-merge-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--lb-border-strong);
+  border-radius: 12px;
+}
+
+.hub-merge-invite h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.hub-merge-invite p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--lb-text-dim);
+}
+
+.hub-merge-invite .lb-primary,
+.hub-merge-invite .lb-ghost {
+  align-self: flex-start;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.hub-merge-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 18px;
+  border: 1px dashed var(--lb-border-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lb-surface-2) 55%, transparent);
+  text-align: center;
+}
+
+.hub-merge-drop > p:first-child {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hub-merge-drop > span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lb-text-dim);
+}
+
+.hub-merge-drop .hub-invite-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.hub-merge-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hub-merge-order-head .lb-ghost {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.hub-merge-picked {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.hub-merge-picked-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: 9px;
+  background: var(--lb-surface-2);
+}
+
+.hub-merge-order-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--lb-accent);
+  color: var(--lb-accent-contrast);
+  font-family: var(--lb-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hub-merge-move {
+  display: flex;
+  gap: 2px;
+}
+
+.hub-merge-move .hub-icon-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  font-size: 13px;
+}
+
+.hub-merge-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--lb-accent) 45%, var(--lb-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface));
+}
+
+.hub-merge-result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.hub-merge-result-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+}
+
+.hub-merge-result-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hub-merge-result-actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.hub-merge-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.hub-merge-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(320px, 100%);
+}
+
+.hub-merge-name .lb-field {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.hub-merge-count {
+  margin-left: auto;
+  font-family: var(--lb-mono);
+  font-size: 11px;
+  color: var(--lb-text-dim);
+}
+
+.hub-merge-foot > .lb-primary,
+.hub-merge-foot > .lb-ghost {
+  min-height: 32px;
+  padding: 0 16px;
+}
+
+/* the preview is the PDF reader in a window: nothing is drawn here */
+.hub-preview-panel {
+  width: 90vw;
+  height: 90vh;
+}
+
+.hub-preview-body {
+  padding: 0;
+  overflow: hidden;
+}
+
+.hub-preview-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--lb-bg);
+}
+
+/* the merged outputs kept in merge/ */
+.hub-history-panel {
+  width: min(760px, 94vw);
+  height: auto;
+  max-height: 86vh;
+}
+
+.hub-history-panel .hub-overlay-body {
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.hub-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hub-history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--lb-border);
+  border-radius: 10px;
+  background: var(--lb-surface);
+}
+
+.hub-history-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.hub-history-name {
+  max-width: 44ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.hub-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.hub-history-actions .lb-ghost {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+.hub-history-delete {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lb-danger);
+  font-size: 11.5px;
+}
+
+.hub-history-delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lb-danger) 12%, transparent);
+}
+
+.hub-history-actions .hub-confirm {
+  padding: 2px 2px 2px 8px;
+}
+
+.hub-history-actions .hub-confirm button {
+  min-height: 24px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
 /* ---- bound folder ---- */
 
 .hub-invite {

@@ -88,6 +88,13 @@ Rule: one server runs everything in development; the production hub imports no r
       without unbinding first; `Unbind` asks before it forgets. Firefox and iOS get a non-persistent
       `webkitdirectory` pick instead (nested paths included), and the UI says so.
 - [x] Drop a single entry from Recent with the × on its row — no confirmation, the file is untouched.
+- [x] **Merge PDF** as a hub tool, not a reader: a Tools section between Readers and Recent, a card with
+      a small History button, multi-select from the bound folder (tickboxes) or uploads (drop / native
+      folder picker), reorderable selection, a worker merge, and Preview / Download / Close. A bound
+      folder keeps the result in its `merge/` folder; History lists and deletes those files. No bound
+      folder means a memory-only result and no History. Measured: hub first load 120.4 → 122.2 kB gzip
+      (the 120 kB target was already 0.4 kB over); merge worker 423.7 kB raw / 176.3 kB gzip as its own
+      lazy chunk. Scope note: the “read-only” line above is stale — PDF editing and saving already ship.
 
 ## D. Readers — one chunk at a time, in this order
 

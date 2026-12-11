@@ -3,6 +3,7 @@ import { fakeDrive } from './fakeGate';
 import {
   cloudErrorFor,
   collectPage,
+  findChildFolder,
   primaryDrives,
   SIMPLE_UPLOAD_LIMIT,
   toDrive,
@@ -13,9 +14,17 @@ import {
   type GraphItem,
   type GraphPage,
 } from './graph';
-import { asCloudError, type CloudDrive, type CloudEntry } from './types';
+import { asCloudError, isCloudError, type CloudDrive, type CloudEntry } from './types';
 
-export { cloudErrorFor, collectPage, SIMPLE_UPLOAD_LIMIT, toEntry, UPLOAD_CHUNK, uploadChunks };
+export {
+  cloudErrorFor,
+  collectPage,
+  findChildFolder,
+  SIMPLE_UPLOAD_LIMIT,
+  toEntry,
+  UPLOAD_CHUNK,
+  uploadChunks,
+};
 export type { GraphItem, GraphPage };
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -186,10 +195,66 @@ export async function uploadFile(
   name: string,
   bytes: Uint8Array,
 ): Promise<{ itemId: string; etag: string }> {
+  const fake = await fakeDrive();
+  if (fake) return fake.fakeUpload(driveId, folderId, name, bytes);
+
   const response = await request(
     `${GRAPH}/drives/${driveId}/items/${folderId || 'root'}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=rename`,
     { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bodyOf(bytes) },
   );
   const item = (await response.json().catch(() => null)) as GraphItem | null;
   return { itemId: item?.id ?? '', etag: item?.eTag ?? '' };
+}
+
+/**
+ * A named child folder, created once. The merge tool keeps its output in `merge/`; asking twice is
+ * normal (two merges, or two tabs), so an existing folder is returned instead of failing on conflict.
+ */
+export async function ensureChildFolder(
+  driveId: string,
+  parentId: string | null,
+  name: string,
+): Promise<CloudEntry> {
+  const fake = await fakeDrive();
+  if (fake) return fake.fakeEnsureFolder(driveId, parentId, name);
+
+  const listed = await listChildren(driveId, parentId, 1000);
+  const known = findChildFolder(listed, name);
+  if (known) return known;
+
+  const path =
+    parentId === null || parentId.length === 0
+      ? `${GRAPH}/drives/${driveId}/root/children`
+      : `${GRAPH}/drives/${driveId}/items/${parentId}/children`;
+
+  try {
+    const item = await json<GraphItem>(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        folder: {},
+        '@microsoft.graph.conflictBehavior': 'fail',
+      }),
+    });
+    return toEntry(item);
+  } catch (reason) {
+    // it may have appeared between the listing and the create; that is success, not a conflict
+    if (isCloudError(reason) && reason.kind === 'conflict') {
+      const again = await listChildren(driveId, parentId, 1000);
+      const found = findChildFolder(again, name);
+      if (found) return found;
+    }
+    throw reason;
+  }
+}
+
+/** Removes an item from the drive. Used by the merge history's Delete. */
+export async function deleteItem(driveId: string, itemId: string): Promise<void> {
+  const fake = await fakeDrive();
+  if (fake) {
+    fake.fakeDelete(itemId);
+    return;
+  }
+  await request(`${GRAPH}/drives/${driveId}/items/${itemId}`, { method: 'DELETE' });
 }

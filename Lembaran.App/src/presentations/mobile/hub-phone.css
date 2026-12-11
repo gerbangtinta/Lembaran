@@ -330,3 +330,200 @@
   background: var(--lb-surface);
   border-color: var(--lb-border);
 }
+
+/* ---- tools: merge PDF on a phone ---- */
+
+.hub-tools-pane {
+  padding-bottom: 14px;
+}
+
+.hub-tools-pane .hub-card-actions {
+  gap: 10px;
+}
+
+.hub-tools-pane .hub-card-open,
+.hub-tools-pane .hub-card-history {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.hub-merge-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.hub-merge-phone-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hub-merge-phone-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.hub-merge-phone-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.hub-merge-phone-head .lb-ghost {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.hub-merge-phone .hub-merge-tabs {
+  flex: none;
+}
+
+.hub-merge-phone .hub-merge-tabs .hub-mode {
+  flex: 1;
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.hub-merge-phone-source,
+.hub-merge-phone-order {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hub-merge-phone .hub-merge-list,
+.hub-merge-phone .hub-merge-picked {
+  max-height: none;
+}
+
+.hub-merge-phone .hub-merge-row {
+  min-height: 52px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+
+.hub-merge-phone .hub-merge-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+
+.hub-merge-phone .hub-merge-list {
+  margin-right: -14px;
+  padding-right: 14px;
+}
+
+.hub-merge-phone .hub-merge-move .hub-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.hub-merge-phone .hub-merge-picked-row {
+  padding: 8px;
+}
+
+.hub-merge-phone .hub-merge-drop {
+  min-height: 160px;
+  padding: 14px;
+}
+
+.hub-merge-phone .hub-merge-result {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.hub-merge-phone .hub-merge-result-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hub-merge-phone .hub-merge-result-actions button {
+  min-height: 44px;
+}
+
+.hub-merge-phone-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--lb-border);
+  background: var(--lb-bg);
+}
+
+.hub-merge-phone-foot .hub-merge-name {
+  min-width: 100%;
+}
+
+.hub-merge-phone-foot > .lb-primary,
+.hub-merge-phone-foot > .lb-ghost {
+  flex: 1;
+  min-height: 44px;
+}
+
+.hub-merge-phone .hub-merge-invite .lb-primary,
+.hub-merge-phone .hub-merge-invite .lb-ghost {
+  align-self: stretch;
+  min-height: 44px;
+}
+
+.hub-merge-phone .hub-merge-select-all .lb-ghost {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.hub-preview-panel {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.hub-history-panel {
+  width: 100vw;
+  max-height: 100dvh;
+  height: auto;
+  border-radius: 0;
+}
+
+.hub-history-row {
+  align-items: flex-start;
+}
+
+.hub-history-text {
+  width: 100%;
+  margin-right: 0;
+}
+
+.hub-history-name {
+  max-width: 100%;
+  font-size: 14px;
+}
+
+.hub-history-actions {
+  width: 100%;
+}
+
+.hub-history-actions .lb-ghost,
+.hub-history-delete {
+  flex: 1;
+  min-height: 40px;
+}
+
+.hub-history-actions .hub-confirm {
+  width: 100%;
+  justify-content: space-between;
+}
