@@ -28,6 +28,40 @@ describe('merging PDFs', () => {
     expect(merged.getPage(1).getRotation().angle).toBe(90);
   });
 
+  it('pads an odd result with one blank page when even pages is on', async () => {
+    const merger = await PdfMerger.create();
+    await merger.add('a.pdf', await sample(200, 300));
+    await merger.add('b.pdf', await sample(200, 300));
+    await merger.add('c.pdf', await sample(400, 500));
+    const result = await merger.finish({ evenPages: true });
+
+    expect(result.pages).toBe(4);
+    expect(result.padded).toBe(true);
+    const merged = await PDFDocument.load(result.bytes);
+    expect(merged.getPageCount()).toBe(4);
+    // the pad takes the paper of the page it follows, so it prints at the same size
+    expect(merged.getPage(3).getSize()).toEqual({ width: 400, height: 500 });
+  });
+
+  it('leaves an already-even result alone', async () => {
+    const merger = await PdfMerger.create();
+    await merger.add('a.pdf', await sample(200, 300));
+    await merger.add('b.pdf', await sample(400, 500));
+    const result = await merger.finish({ evenPages: true });
+    expect(result.pages).toBe(2);
+    expect(result.padded).toBe(false);
+  });
+
+  it('does not pad when the switch is off', async () => {
+    const merger = await PdfMerger.create();
+    await merger.add('a.pdf', await sample(200, 300));
+    await merger.add('b.pdf', await sample(200, 300));
+    await merger.add('c.pdf', await sample(200, 300));
+    const result = await merger.finish();
+    expect(result.pages).toBe(3);
+    expect(result.padded).toBe(false);
+  });
+
   it('keeps a blank page', async () => {
     const blank = await PDFDocument.create();
     blank.addPage([100, 100]);

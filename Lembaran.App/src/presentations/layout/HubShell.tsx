@@ -3,6 +3,7 @@ import { ThemeToggle, useAppScale } from '@lembaran/ui';
 import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { ClearRecents } from '../component/ClearRecents';
+import { CompressCard } from '../component/CompressCard';
 import { InstallButton } from '../component/InstallButton';
 import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
@@ -15,6 +16,9 @@ const MergePanel = lazy(() =>
 );
 const MergeHistory = lazy(() =>
   import('../component/MergeHistory').then((module) => ({ default: module.MergeHistory })),
+);
+const CompressPanel = lazy(() =>
+  import('../component/CompressPanel').then((module) => ({ default: module.CompressPanel })),
 );
 
 /** The hub on a wide screen: one bar to act from, then folder, readers and recents in that order. */
@@ -33,6 +37,7 @@ export function HubShell({
 }: HubShellProps) {
   const [query, setQuery] = useState('');
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [compressOpen, setCompressOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
   const appScale = useAppScale();
@@ -144,7 +149,7 @@ export function HubShell({
           <section className="hub-section" aria-label="Tools">
             <header className="hub-section-head">
               <h2 className="lb-label">Tools</h2>
-              <span className="hub-count">1</span>
+              <span className="hub-count">2</span>
             </header>
             <div className="hub-grid">
               <MergeCard
@@ -152,6 +157,7 @@ export function HubShell({
                 onHistory={() => setHistoryOpen(true)}
                 historyEnabled={historyEnabled}
               />
+              <CompressCard onOpen={() => setCompressOpen(true)} />
             </div>
           </section>
 
@@ -197,6 +203,12 @@ export function HubShell({
       {mergeOpen && (
         <Suspense fallback={null}>
           <MergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+        </Suspense>
+      )}
+
+      {compressOpen && (
+        <Suspense fallback={null}>
+          <CompressPanel folder={folder} onClose={() => setCompressOpen(false)} />
         </Suspense>
       )}
 

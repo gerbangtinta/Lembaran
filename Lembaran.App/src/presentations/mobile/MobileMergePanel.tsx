@@ -292,7 +292,9 @@ export function MobileMergePanel({ folder, onClose }: Props) {
           <div className="hub-merge-result-text">
             <strong>{merge.result.name}</strong>
             <span className="hub-row-meta">
-              {merge.result.pages} pages · {bytesOf(merge.result.bytes.byteLength)}
+              {merge.result.pages} pages
+              {merge.result.padded ? ' (1 blank added)' : ''} ·{' '}
+              {bytesOf(merge.result.bytes.byteLength)}
               {merge.result.saved
                 ? ` · saved to ${
                     merge.result.saved.kind === 'cloud' ? 'OneDrive · ' : ''
@@ -323,6 +325,20 @@ export function MobileMergePanel({ folder, onClose }: Props) {
       )}
 
       <footer className="hub-merge-phone-foot">
+        <label className="hub-merge-even">
+          <input
+            type="checkbox"
+            checked={merge.evenPages}
+            onChange={(event) => merge.setEvenPages(event.target.checked)}
+            disabled={merge.busy}
+          />
+          <span className="hub-merge-even-text">
+            <span>Even page count</span>
+            <span className="hub-row-meta">
+              Adds a blank page when the result is odd — for double-sided printing.
+            </span>
+          </span>
+        </label>
         <label className="hub-merge-name">
           <span className="lb-label">Name</span>
           <input

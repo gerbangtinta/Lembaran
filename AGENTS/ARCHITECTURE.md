@@ -16,15 +16,17 @@ document looks like on screen is the format's, including its toolbar.
 | --- | --- | --- | --- |
 | `Lembaran` | `@lembaran/framework` | `adapter/` contract, `files/` pick + hash, `folders/` bind + list + permission, `opfs/` source store, `handles/` handle and bound-folder persistence, `licenses/` notice data | draw anything, import React, ship CSS, parse a document, know a format's name |
 | `Lembaran.UI` | `@lembaran/ui` | reusable GUI: theme tokens, `ThemeProvider`, `useIsDesktop` / `useIsMobile` / `useIsFullscreen`; the general components in `src/components/` — `rail/` (`SidePanel`, `PanelItem`, `RailThumb`), `surface/` (`Surface`), `header/` (`Toolbar` + controls), `footer/` (`StatusBar` + items), `properties/` (`PropertiesPanel`) — and **the reader frames**: `shell/desktop/ReaderShell` and `shell/mobile/PhoneShell` (+ `mobile/phone.css`), sharing only `shell/Stage` | know what a document is, or draw one |
-| `Lembaran.Pdf` | `@lembaran/pdf` | pdf.js adapter, page canvas + text layer, search, zoom | import another reader, touch IndexedDB directly |
+| `Lembaran.PdfKit` | `@lembaran/pdfkit` | shared PDF pieces that are not a reader: the compression engine and the one `CompressDialog` (the reader's Compress button and the hub's Compress tool render the same component, classes and CSS) | import a reader, draw reader chrome, or handle another format |
+| `Lembaran.Pdf` | `@lembaran/pdf` | pdf.js adapter, page canvas + text layer, search, zoom; its Compress dialog is the shared `@lembaran/pdfkit/ui` one | import another reader, touch IndexedDB directly |
 | `Lembaran.Docs` | `@lembaran/docs` | docx-preview layout, page navigation, find with highlights | " |
 | `Lembaran.Pptx` | `@lembaran/pptx` | BetterOffice PPTX adapter, slide canvas, thumbnail rail | " |
 | `Lembaran.Excel` | `@lembaran/excel` | BetterOffice XLSX adapter, sheet tabs, viewport | " |
 | `Lembaran.Csv` | `@lembaran/csv` | papaparse + virtualized grid | " |
 | `Lembaran.App` | `@lembaran/app` | format selector, iframe host, OPFS handoff | import a reader at build time |
 
-Import direction, one way only: `Lembaran.App` → `Lembaran.Pdf` → `Lembaran.UI` → `Lembaran`. Never the
-reverse, and never reader → reader.
+Import direction, one way only: `Lembaran.App` → `Lembaran.Pdf` → `Lembaran.PdfKit`; `Lembaran.App`
+→ `Lembaran.PdfKit`; both → `Lembaran.UI` → `Lembaran`. Never the reverse, and never reader → reader.
+`Lembaran.PdfKit` is a shared PDF library, not a reader: it draws the Compress dialog but no reader shell.
 
 `Lembaran` is the platform and holds **no UI at all** — no React, no CSS, no component. Anything
 reusable by another front-end (a theme, a device hook, a control with no product knowledge) belongs in
@@ -142,8 +144,8 @@ for marks, and one deliberate white, `--lb-paper`, which is the sheet a document
 
 ### Hub tools
 
-The hub may host a **document utility that is not a reader** — the first is **Merge PDF**. It is a
-vertical slice of its own (`Lembaran.App/src/feature/merge/`), its GUI is the hub's
+The hub may host a **document utility that is not a reader** — **Merge PDF** and **Compress PDF**.
+Each is a vertical slice of its own (`Lembaran.App/src/feature/{merge,compress}/`), its GUI is the hub's
 (`presentations/component/MergeCard`, `MergePanel`, `MergeHistory`, `MergePreview`, and the phone's
 `MobileMergePanel`), and its engine runs in a **dedicated worker** (`merge.worker.ts`) with `pdf-lib`
 inside that worker only. The hub still imports no reader: Preview is an **iframe** at the PDF reader's
@@ -157,6 +159,14 @@ folder gets a `merge` child through Graph. A merge with no bound folder stays in
 when the panel closes, so it has no History. The preview is a temporary `lembaran/preview/<id>.pdf`
 OPFS copy, removed when the window closes; the merged file itself is the record, not a copy in the
 page.
+
+**Compress PDF** is the second tool, and its dialog is deliberately not the merge one: the reader's
+Compress button and the hub's Compress card both render `@lembaran/pdfkit/ui`'s `CompressDialog`, so the
+DOM, the `pdf-*` classes and the CSS are identical in both places. The reader's wrapper supplies a
+main-thread compression pass; the hub supplies a runner that posts to `compress.worker.ts`, so the hub's
+compression still happens off the UI thread. A bound folder keeps outputs in its `compress/` folder
+(local handle or OneDrive child); with no folder, the result is downloaded from its result row. The
+reader's existing in-place/copy Save path is untouched.
 
 ## Cloud drives (OneDrive built; Google Drive not started)
 
@@ -238,7 +248,8 @@ A new capability that parses or lays out belongs on the worker side of the adapt
 | If it… | It belongs in |
 | --- | --- |
 | opens, stores or finds a file | `Lembaran/{files,handles,opfs}` |
-| is a hub-level document utility that writes a file (merge, split) | `Lembaran.App/src/feature/<tool>/`, with its engine in its own worker and no reader import; its GUI is the hub's |
+| is a hub-level document utility that writes a file (merge, split, compress) | `Lembaran.App/src/feature/<tool>/`, with its engine in its own worker and no reader import; its GUI is the hub's |
+| is a PDF engine or PDF dialog shared by the reader and a hub tool | `Lembaran.PdfKit/` (`@lembaran/pdfkit`, `@lembaran/pdfkit/ui`) — not a reader |
 | lets the user bind a folder, list it, or re-ask for permission | `Lembaran/src/folders/` — the UI state hook lives in `Lembaran.App/src/feature/folder/` |
 | talks to a storage provider (OAuth, delta, write-back) | `Lembaran/src/cloud/`, behind the same `DocumentSource` seam — never inside a format |
 | is a capability (zoom, paginate, search, notes, sheets, grid) | `Lembaran.<Format>/src/feature/<name>/` |

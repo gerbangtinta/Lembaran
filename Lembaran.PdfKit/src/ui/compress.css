@@ -1,0 +1,218 @@
+/*
+ * The Compress dialog's own classes. They are copied verbatim from
+ * Lembaran.Pdf/src/presentations/pdf.css: the reader and the hub tool render the same JSX,
+ * so they must carry the same class names and the same rules.
+ */
+
+.pdf-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, #06110a 52%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.pdf-modal-panel {
+  width: min(460px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--lb-border-strong);
+  border-radius: 14px;
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow);
+}
+
+.pdf-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pdf-modal-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.pdf-modal-note,
+.pdf-modal-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--lb-text-dim);
+  line-height: 1.5;
+}
+
+.pdf-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pdf-check input {
+  margin-top: 3px;
+  accent-color: var(--lb-accent);
+}
+
+.pdf-check small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--lb-text-dim);
+}
+
+.pdf-check-sub {
+  align-items: center;
+  gap: 10px;
+  padding-left: 26px;
+}
+
+.pdf-check-sub select {
+  min-height: 30px;
+  font: inherit;
+  font-size: 12.5px;
+  border-radius: 8px;
+  border: 1px solid var(--lb-border);
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+}
+
+.pdf-modal-error,
+.pdf-modal-ok {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pdf-modal-error {
+  border: 1px solid color-mix(in srgb, var(--lb-danger) 50%, var(--lb-border));
+  background: color-mix(in srgb, var(--lb-danger) 10%, var(--lb-surface));
+  color: var(--lb-text);
+}
+
+.pdf-modal-ok {
+  border: 1px solid color-mix(in srgb, var(--lb-accent) 45%, var(--lb-border));
+  background: color-mix(in srgb, var(--lb-accent) 10%, var(--lb-surface));
+  color: var(--lb-text);
+}
+
+.pdf-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.pdf-primary {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--lb-accent) 70%, transparent);
+  border-radius: 9px;
+  background: var(--lb-accent);
+  color: var(--lb-paper);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.pdf-primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pdf-ghost {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pdf-ghost:hover:not(:disabled) {
+  background: var(--lb-surface-2);
+}
+
+.pdf-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--lb-border);
+  border-radius: 999px;
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.pdf-chip:hover:not(:disabled) {
+  border-color: var(--lb-accent);
+  color: var(--lb-accent);
+}
+
+.pdf-chip.is-on {
+  border-color: var(--lb-accent);
+  background: color-mix(in srgb, var(--lb-accent) 12%, var(--lb-surface-2));
+  color: var(--lb-accent);
+}
+
+.pdf-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pdf-size-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-size-target input {
+  width: 8ch;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--lb-border);
+  border-radius: 7px;
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-size-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--lb-border);
+  border-radius: 9px;
+  background: var(--lb-surface-2);
+  font-size: 12.5px;
+  color: var(--lb-text-dim);
+}
+
+.pdf-size-report strong {
+  color: var(--lb-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}

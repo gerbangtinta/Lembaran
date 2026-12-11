@@ -1,9 +1,9 @@
-import type { MergeOutcome, MergeProgress } from './merge';
+import type { MergeOptions, MergeOutcome, MergeProgress } from './merge';
 
 type Outgoing =
   | { type: 'started'; id: string }
   | { type: 'progress'; id: string; done: number; total: number; name: string }
-  | { type: 'done'; id: string; pages: number; bytes: ArrayBuffer }
+  | { type: 'done'; id: string; pages: number; padded: boolean; bytes: ArrayBuffer }
   | { type: 'error'; id: string; message: string };
 
 export interface MergeJobInput {
@@ -32,6 +32,7 @@ function jobId(): string {
 export function startMerge(
   inputs: readonly MergeJobInput[],
   onProgress: (progress: MergeProgress) => void,
+  options: MergeOptions = {},
 ): MergeJob {
   const worker = new Worker(new URL('./merge.worker.ts', import.meta.url), { type: 'module' });
   const id = jobId();
@@ -78,7 +79,12 @@ export function startMerge(
         finished = true;
         wake?.();
         wake = null;
-        resolve({ bytes: new Uint8Array(message.bytes), pages: message.pages, sources: inputs.length });
+        resolve({
+          bytes: new Uint8Array(message.bytes),
+          pages: message.pages,
+          sources: inputs.length,
+          padded: message.padded,
+        });
         return;
       }
 
@@ -88,7 +94,12 @@ export function startMerge(
     worker.onerror = (event) => fail(new Error(event.message || 'The merge worker stopped.'));
 
     const run = async () => {
-      worker.postMessage({ type: 'start', id, total: inputs.length });
+      worker.postMessage({
+        type: 'start',
+        id,
+        total: inputs.length,
+        evenPages: Boolean(options.evenPages),
+      });
       await startGate;
       if (finished) return;
       for (const input of inputs) {

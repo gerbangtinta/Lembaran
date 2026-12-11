@@ -41,6 +41,8 @@ export interface MergeSaved {
 export interface MergeResult {
   bytes: Uint8Array;
   pages: number;
+  /** true when one blank page was added to make the page count even */
+  padded: boolean;
   name: string;
   saved: MergeSaved | null;
   /** a sentence when the result exists but is not in the folder */
@@ -61,6 +63,9 @@ export interface MergeApi {
   setName(name: string): void;
   busy: boolean;
   progress: MergeProgress | null;
+  /** append one blank page when the result is odd, for double-sided printing */
+  evenPages: boolean;
+  setEvenPages(value: boolean): void;
   error: string | null;
   notice: string | null;
   result: MergeResult | null;
@@ -115,6 +120,13 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
   const [picks, setPicks] = useState<MergePick[]>([]);
   const [name, setName] = useState(() => defaultMergeName());
   const [busy, setBusy] = useState(false);
+  const [evenPages, setEvenPagesState] = useState(() => {
+    try {
+      return localStorage.getItem('lembaran.merge.even') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [progress, setProgress] = useState<MergeProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -149,6 +161,15 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
   const fail = useCallback((message: string) => {
     setError(message);
     setNotice(null);
+  }, []);
+
+  const setEvenPages = useCallback((value: boolean) => {
+    setEvenPagesState(value);
+    try {
+      localStorage.setItem('lembaran.merge.even', value ? '1' : '0');
+    } catch {
+      // a browser that refuses storage still remembers it for this panel
+    }
   }, []);
 
   const toggle = useCallback(
@@ -341,6 +362,7 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
       const job = startMerge(
         chosen.map((pick) => ({ name: pick.name, read: () => readPick(pick) })),
         (next) => setProgress(next),
+        { evenPages },
       );
       cancelRef.current = job.cancel;
 
@@ -367,6 +389,7 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
         setResult({
           bytes: outcome.bytes,
           pages: outcome.pages,
+          padded: outcome.padded,
           name: saved?.name ?? requested,
           saved,
           note,
@@ -386,7 +409,7 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
       setBusy(false);
       setProgress(null);
     }
-  }, [busy, folder, name, saveToTarget, targetFor]);
+  }, [busy, evenPages, folder, name, saveToTarget, targetFor]);
 
   const download = useCallback(async () => {
     if (!result) return;
@@ -429,6 +452,8 @@ export function useMerge(folder: BoundFolderApi, onClose: () => void): MergeApi 
     setName,
     busy,
     progress,
+    evenPages,
+    setEvenPages,
     error,
     notice,
     result,

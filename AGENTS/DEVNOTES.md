@@ -66,15 +66,18 @@ Starting a plain `vite` inside one project serves only that folder, and the hub'
 | --- | --- | --- |
 | `Lembaran` | `@lembaran/framework` | platform only: `adapter/` contract, `files/` pick + hash, `folders/` bind/list/write, `opfs/` source + preview store, `handles/` Dexie store, `cloud/` drive access, `licenses/` notice data. **No React, no CSS, no component.** |
 | `Lembaran.UI` | `@lembaran/ui` | reusable GUI: theme tokens (pastel green default, light, dark), `ThemeProvider`, `ThemeToggle`, `useIsDesktop` / `useIsMobile` / `useIsFullscreen`, the reader frames — `shell/desktop/ReaderShell` and `shell/mobile/PhoneShell` (with `mobile/phone.css`) — and `src/components/` — the rail (`SidePanel`, `PanelItem`, `RailThumb`), `Surface`, `Toolbar`, `StatusBar`, `PropertiesPanel` | draw a document, or know a format |
-| `Lembaran.App` | `@lembaran/app` | the hub: `feature/{choose,embed,recents,folder,merge}`, `presentations/{layout,component,mobile}`; the merge engine is its own worker, and no reader is imported |
-| `Lembaran.Pdf` | `@lembaran/pdf` | the reader: `feature/{open,paginate,zoom,search,annotate,fullscreen,shortcuts}`, `storage/annotations.ts`, `presentations/{layout/viewport,ui,component,mobile}` |
+| `Lembaran.App` | `@lembaran/app` | the hub: `feature/{choose,embed,recents,folder,merge,compress}`, `presentations/{layout,component,mobile}`; merge and compress each have their own worker, and no reader is imported |
+| `Lembaran.PdfKit` | `@lembaran/pdfkit` | the shared PDF library: compression engine + the one `CompressDialog`/`compress.css` used by the reader and the hub. Not a reader, no reader shell |
+| `Lembaran.Pdf` | `@lembaran/pdf` | the reader: `feature/{open,paginate,zoom,search,annotate,fullscreen,shortcuts}`, `storage/annotations.ts`, `presentations/{layout/viewport,ui,component,mobile}`; Compress and its dialog come from `@lembaran/pdfkit` |
 | `Lembaran.Csv` | `@lembaran/csv` | the reader: `feature/{open,grid}`, `presentations/{layout/viewport,ui,mobile}` |
 | `Lembaran.Docs` | `@lembaran/docs` | the reader: `feature/{open,render,zoom,paginate,find}`, `presentations/{layout/viewport,ui,mobile}` |
 | `Lembaran.Pptx` | `@lembaran/pptx` | the reader: `feature/{open,deck,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
 | `Lembaran.Excel` | `@lembaran/excel` | the reader: `feature/{open,workbook,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
 
-Import direction is one way: `Lembaran.App` -> `Lembaran.Pdf` -> `Lembaran.UI` -> `Lembaran`. Never the
-reverse, and never reader -> reader. Full rules: `AGENTS/skills/lembaran/references/slices.md`.
+Import direction is one way: `Lembaran.App` -> `Lembaran.Pdf` -> `Lembaran.PdfKit`; `Lembaran.App` ->
+`Lembaran.PdfKit`; both -> `Lembaran.UI` -> `Lembaran`. Never the reverse, and never reader -> reader.
+`Lembaran.PdfKit` is the shared PDF engine/dialog, not a reader. Full rules:
+`AGENTS/skills/lembaran/references/slices.md`.
 
 ## Data flow (verified end to end in a browser)
 
@@ -98,16 +101,26 @@ written to `<bound>/merge/` through the folder handle (or uploaded into a drive 
 same bytes are kept for Download. With no bound folder the bytes stay in the panel's memory only. A
 preview writes a temporary `lembaran/preview/<uuid>.pdf` and iframes `/pdf/` at it; closing removes it.
 
+**Compress** selects one file (bound folder or upload), reads its bytes once, and opens the same
+`CompressDialog` the reader uses. The reader's wrapper gives it `compress(baked, options)`; the hub gives
+it a `compress.worker.ts` client that receives the file once with `open` and only options per pass. The
+Save writes into `<bound>/compress/` (or a OneDrive `compress` child); with no writable folder the result
+row keeps the bytes and its Download button asks for a destination in a fresh gesture. The original file
+is never touched.
+
 ## Measured facts (2026-11-24)
 
 | | raw | gzip |
 | --- | --- | --- |
 | `pdfjs-dist` (main + worker) | 1.71 MB | 0.50 MB |
 | Hub first load, before the merge card (2026-12-11) | 402.3 kB | 120.4 kB |
-| Hub first load, with the Tools card (2026-12-11) | 409.0 kB | **122.2 kB** |
-| Hub CSS after the merge popup (2026-12-11) | 43.5 kB | 7.31 kB |
-| Merge worker: `pdf-lib` + glue (2026-12-11) | 423.7 kB | **176.3 kB** |
-| Merge panel / history / preview lazy chunks (2026-12-11) | 11.5 / 3.5 / 12.1 kB | 3.2 / 1.3 / 4.7 kB |
+| Hub first load, with Merge + Compress cards (2026-12-12) | 410.2 kB | **122.4 kB** |
+| Hub CSS after both tool popups (2026-12-12) | 44.0 kB | 7.37 kB |
+| Merge worker: `pdf-lib` + glue (2026-12-12) | 423.9 kB | **176.4 kB** |
+| Compress worker: `pdf-lib` + PdfKit (2026-12-12) | 425.1 kB | **176.8 kB** |
+| Merge panel / history / preview lazy chunks (2026-12-12) | 11.2 / 3.7 / 1.8 kB | 3.2 / 1.4 / 0.9 kB |
+| Compress dialog / picker / mobile picker (2026-12-12) | 11.3 / 7.5 / 6.7 kB | 4.2 / 2.2 / 2.0 kB |
+| Compress dialog CSS chunk (2026-12-12) | 3.3 kB | 0.95 kB |
 | `@betteroffice/xlsx` (engine) | 7.58 MB WASM | 2.91 MB |
 | `@betteroffice/pptx` (engine) | 6.15 MB WASM | 2.34 MB |
 | `@betteroffice/docx` read-only subset (not installed yet) | 10.65 MB | 4.03 MB |
@@ -468,10 +481,29 @@ live beside it, so a read-only reader can still take notes.
   copy and no History row should survive it.
 - **History Delete removes the actual file.** It is inline-confirmed and refreshes the folder listing
   afterwards; there is no undo, so the confirmation wording says what disappears.
-- **The hub's 120 kB first-load target was already 0.4 kB over before this change.** The merge card and
-  section add 1.7 kB gzip; the heavy pieces are lazy chunks and the worker. The panel is a popup
-  mounted at the shell root, not inline markup: folding it back into `HubShell`/`HubMobileShell`
-  would push the page down again and defeat the lazy chunk.
+- **The Compress dialog is one component, not two.** `@lembaran/pdfkit/ui`'s `CompressDialog` and
+  `compress.css` are rendered by the reader and the hub; do not fork a hub copy. The reader wrapper
+  supplies `compress(baked, options)`; the hub supplies a worker runner. The `compress.css` rules are
+  currently duplicated in `Lembaran.Pdf/src/presentations/pdf.css` for the reader's other dialogs — keep
+  the copies identical.
+- **The hub's UI chunk must not import the compression engine.** `CompressDialog` imports only
+  `settings.ts` (presets, ladder, types); `compressWith` is required. Importing `compress` into the
+  shared UI would put `pdf-lib` in the hub's main-thread chunk and break the worker boundary.
+- **The compression worker has no `document`.** `images.ts` uses `OffscreenCanvas` when available and
+  falls back to a DOM canvas only on the main thread; where neither exists, images are counted as
+  skipped and the structure pass still runs.
+- **The even-pages pad takes the last page's paper.** `PdfMerger.finish({ evenPages })` appends one
+  blank page only when the total is odd; it does not pad each source PDF. The tickbox persists in
+  `localStorage['lembaran.merge.even']`.
+- **A compressed copy with no writable folder is downloaded from the result row, not inside the save
+  handler.** The compression is async; a save picker opened after it can lose the click's transient
+  activation, so the result keeps the bytes and the Download button asks in a fresh gesture.
+- **`compress/` is a normal folder like `merge/`.** It appears in the Folder section, and the Compress
+  picker excludes it so a result is not offered as its own input.
+- **The hub's 120 kB first-load target was already 0.4 kB over before the Tools work.** The two cards
+  and their section add 2.0 kB gzip; the heavy pieces are lazy chunks and the workers. The panels are
+  popups mounted at the shell root, not inline markup: folding them back into
+  `HubShell`/`HubMobileShell` would push the page down again and defeat the lazy chunks.
 
 - `tsconfig.json` extends `../tsconfig.base.json` - one level, not two, since the projects moved out of
   `packages/` and `apps/`. If that path breaks, `tsc` stops reading `noEmit` and **emits `.js` files into

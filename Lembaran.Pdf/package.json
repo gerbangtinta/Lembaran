@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@lembaran/framework": "*",
+    "@lembaran/pdfkit": "*",
     "@lembaran/ui": "*",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438"

@@ -6,6 +6,7 @@
     "type":  "module",
     "dependencies":  {
                          "@lembaran/framework":  "*",
+                         "@lembaran/pdfkit":  "*",
                          "@lembaran/ui":  "*",
                          "pdf-lib":  "^1.17.1"
                      },

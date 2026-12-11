@@ -95,6 +95,14 @@ Rule: one server runs everything in development; the production hub imports no r
       folder means a memory-only result and no History. Measured: hub first load 120.4 → 122.2 kB gzip
       (the 120 kB target was already 0.4 kB over); merge worker 423.7 kB raw / 176.3 kB gzip as its own
       lazy chunk. Scope note: the “read-only” line above is stale — PDF editing and saving already ship.
+- [x] **Compress PDF** as a second hub tool: the same `CompressDialog` DOM/CSS/JSX the PDF reader uses,
+      rendered from `@lembaran/pdfkit/ui`; the hub supplies a worker-backed compression runner. A bound
+      folder keeps outputs in `compress/` (local or OneDrive); otherwise the result row downloads it.
+      The reader's in-place Compress path is untouched. Measured: hub first load 122.2 → 122.4 kB gzip;
+      compress worker 425.1 kB raw / 176.8 kB gzip; shared dialog chunk 11.2 kB / 4.2 kB gzip.
+- [x] Merge setting **Even page count**: a persisted tickbox on the merge dialog that appends one blank
+      page (same paper as the last page) when the result is odd, for double-sided printing. Covered by
+      three merge tests.
 
 ## D. Readers — one chunk at a time, in this order
 

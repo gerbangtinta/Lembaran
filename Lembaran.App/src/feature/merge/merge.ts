@@ -2,16 +2,23 @@ import { PDFDocument } from 'pdf-lib';
 
 export interface MergeOutcome {
   bytes: Uint8Array;
-  /** pages in the new document */
+  /** pages in the new document, including a padding page when one was added */
   pages: number;
   /** how many inputs it was built from */
   sources: number;
+  /** true when a blank page was appended to make the page count even */
+  padded: boolean;
 }
 
 export interface MergeProgress {
   done: number;
   total: number;
   name: string;
+}
+
+export interface MergeOptions {
+  /** append one blank page when the result has an odd page count, so every printed sheet has two sides */
+  evenPages?: boolean;
 }
 
 function readableLoadError(reason: unknown): string {
@@ -52,11 +59,20 @@ export class PdfMerger {
   }
 
   /** The finished document. Two sources is the smallest thing that is a merge. */
-  async finish(): Promise<MergeOutcome> {
+  async finish(options: MergeOptions = {}): Promise<MergeOutcome> {
     if (this.sources < 2) throw new Error('Choose at least two PDFs to merge.');
+
+    let padded = false;
+    const pages = this.dest.getPageCount();
+    if (options.evenPages && pages > 0 && pages % 2 === 1) {
+      const last = this.dest.getPage(pages - 1);
+      this.dest.addPage([last.getWidth(), last.getHeight()]);
+      padded = true;
+    }
+
     this.dest.setProducer('Lembaran');
     this.dest.setCreator('Lembaran Merge');
     const bytes = await this.dest.save();
-    return { bytes, pages: this.dest.getPageCount(), sources: this.sources };
+    return { bytes, pages: this.dest.getPageCount(), sources: this.sources, padded };
   }
 }

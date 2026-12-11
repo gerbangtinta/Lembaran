@@ -4,6 +4,7 @@ import type { HubShellProps } from '../props';
 import { ReaderCard } from '../component/ReaderCard';
 import { SearchIcon } from '../component/icons';
 import { ClearRecents } from '../component/ClearRecents';
+import { CompressCard } from '../component/CompressCard';
 import { InstallButton } from '../component/InstallButton';
 import { MergeCard } from '../component/MergeCard';
 import { UpdateBar } from '../component/UpdateBar';
@@ -16,6 +17,9 @@ const MobileMergePanel = lazy(() =>
 );
 const MergeHistory = lazy(() =>
   import('../component/MergeHistory').then((module) => ({ default: module.MergeHistory })),
+);
+const MobileCompressPanel = lazy(() =>
+  import('./MobileCompressPanel').then((module) => ({ default: module.MobileCompressPanel })),
 );
 
 type Tab = 'readers' | 'folder' | 'tools' | 'recent';
@@ -37,6 +41,7 @@ export function HubMobileShell({
   const [tab, setTab] = useState<Tab>('readers');
   const [query, setQuery] = useState('');
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [compressOpen, setCompressOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
   const historyEnabled =
@@ -173,6 +178,7 @@ export function HubMobileShell({
                 onHistory={() => setHistoryOpen(true)}
                 historyEnabled={historyEnabled}
               />
+              <CompressCard onOpen={() => setCompressOpen(true)} />
             </div>
           </section>
         )}
@@ -225,6 +231,12 @@ export function HubMobileShell({
       {mergeOpen && (
         <Suspense fallback={null}>
           <MobileMergePanel folder={folder} onClose={() => setMergeOpen(false)} />
+        </Suspense>
+      )}
+
+      {compressOpen && (
+        <Suspense fallback={null}>
+          <MobileCompressPanel folder={folder} onClose={() => setCompressOpen(false)} />
         </Suspense>
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   hasDirectoryPicker,
   pickFilesFallback,
@@ -17,6 +17,7 @@ import {
 } from '../../feature/merge';
 import { Loading } from './Loading';
 import { MergePreview } from './MergePreview';
+import { ToolDialog } from './ToolDialog';
 
 interface Props {
   folder: BoundFolderApi;
@@ -209,15 +210,6 @@ export function MergePanel({ folder, onClose }: Props) {
   const merge = useMerge(folder, onClose);
   const [adding, setAdding] = useState(false);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // the preview is its own window; Escape closes that one first
-      if (event.key === 'Escape' && merge.preview === null) merge.close();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [merge.close, merge.preview]);
-
   const readerReady = READERS.some((entry) => entry.id === 'pdf' && entry.available);
 
   const chooseFiles = async () => {
@@ -244,40 +236,18 @@ export function MergePanel({ folder, onClose }: Props) {
   };
 
   return (
-    <div
-      className="hub-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) merge.close();
+    <ToolDialog
+      title="Merge PDF"
+      subtitle={
+        folder.folder?.name ??
+        folder.driveFolder?.name ??
+        (folder.state === 'transient' ? 'One-off folder' : 'No folder bound')
+      }
+      onClose={merge.close}
+      onEscape={() => {
+        if (merge.preview === null) merge.close();
       }}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.dataTransfer.files.length === 0) return;
-        merge.setSource('upload');
-        merge.addFiles([...event.dataTransfer.files]);
-      }}
-    >
-      <div
-        className="hub-overlay-panel hub-merge-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Merge PDF"
-      >
-        <div className="hub-merge-panel">
-      <header className="hub-merge-head">
-        <div className="hub-merge-title">
-          <h3>Merge PDF</h3>
-          <span className="hub-merge-folder">
-            {folder.folder?.name ??
-              folder.driveFolder?.name ??
-              (folder.state === 'transient' ? 'One-off folder' : 'No folder bound')}
-          </span>
-        </div>
+      header={
         <div className="hub-merge-tabs" role="tablist" aria-label="Where the PDFs come from">
           <button
             type="button"
@@ -298,11 +268,12 @@ export function MergePanel({ folder, onClose }: Props) {
             Upload
           </button>
         </div>
-        <button type="button" className="lb-ghost" onClick={merge.close}>
-          Close
-        </button>
-      </header>
-
+      }
+      onFiles={(files) => {
+        merge.setSource('upload');
+        merge.addFiles(files);
+      }}
+    >
       {(merge.error ?? merge.notice) !== null && (
         <p
           className={`hub-note hub-merge-message${merge.error ? ' hub-note-danger' : ''}`}
@@ -439,7 +410,9 @@ export function MergePanel({ folder, onClose }: Props) {
           <div className="hub-merge-result-text">
             <strong>{merge.result.name}</strong>
             <span className="hub-row-meta">
-              {merge.result.pages} pages · {bytesOf(merge.result.bytes.byteLength)}
+              {merge.result.pages} pages
+              {merge.result.padded ? ' (1 blank added)' : ''} ·{' '}
+              {bytesOf(merge.result.bytes.byteLength)}
               {merge.result.saved
                 ? ` · saved to ${
                     merge.result.saved.kind === 'cloud' ? 'OneDrive · ' : ''
@@ -471,6 +444,20 @@ export function MergePanel({ folder, onClose }: Props) {
       )}
 
       <footer className="hub-merge-foot">
+        <label className="hub-merge-even">
+          <input
+            type="checkbox"
+            checked={merge.evenPages}
+            onChange={(event) => merge.setEvenPages(event.target.checked)}
+            disabled={merge.busy}
+          />
+          <span className="hub-merge-even-text">
+            <span>Even page count</span>
+            <span className="hub-row-meta">
+              Adds a blank page when the result is odd — for double-sided printing.
+            </span>
+          </span>
+        </label>
         <label className="hub-merge-name">
           <span className="lb-label">Name</span>
           <input
@@ -509,8 +496,6 @@ export function MergePanel({ folder, onClose }: Props) {
           onClose={merge.closePreview}
         />
       )}
-        </div>
-      </div>
-    </div>
+    </ToolDialog>
   );
 }

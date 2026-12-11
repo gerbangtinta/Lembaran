@@ -6,15 +6,21 @@ export {
   type MergeHistoryRow,
 } from './history';
 export {
+  addPicks,
   bytesOf,
   directoryOf,
+  folderFilePick,
   isMergeOutputPath,
   mergeCandidates,
   mergeRefusal,
   MERGE_MAX_BYTES,
   MERGE_MAX_FILES,
   MERGE_WARN_BYTES,
+  movePick,
+  picksFromFiles,
   readPick,
+  removePick,
+  toggleFolderPick,
   totalPickBytes,
   type MergePick,
 } from './select';

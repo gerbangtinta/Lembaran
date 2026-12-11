@@ -327,41 +327,27 @@
   box-shadow: var(--lb-shadow-sm);
 }
 
-/* the tool is a popup, not a section that pushes the page down */
-.hub-merge-dialog {
+/* every hub tool is a popup, not a section that pushes the page down */
+.hub-tool-dialog {
   width: min(980px, 94vw);
   height: min(86vh, 900px);
   max-height: 86vh;
 }
 
-.hub-merge-dialog .hub-merge-panel {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
+.hub-tool-dialog .hub-tool-body {
+  gap: 12px;
   overflow-y: auto;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
-.hub-merge-dialog .hub-merge-head,
-.hub-merge-dialog .hub-merge-foot {
-  position: sticky;
-  z-index: 1;
-  background: var(--lb-surface);
+.hub-tool-head {
+  flex-wrap: wrap;
 }
 
-.hub-merge-dialog .hub-merge-head {
-  top: 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--lb-border);
-}
-
-.hub-merge-dialog .hub-merge-foot {
-  bottom: 0;
-  padding-top: 8px;
+.hub-tool-foot {
+  flex: none;
+  padding: 12px 18px;
   border-top: 1px solid var(--lb-border);
+  background: var(--lb-surface);
 }
 
 .hub-merge-head {
@@ -496,6 +482,19 @@
   padding: 6px 10px;
   cursor: pointer;
   font-size: 12.8px;
+}
+
+/* a pick row is a button, but it must read exactly like the checklist's labels */
+.hub-merge-pick-row {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.hub-merge-pick-row:hover:not(:disabled) {
+  background: var(--lb-surface-2);
 }
 
 .hub-merge-row:hover {
@@ -695,6 +694,29 @@
   gap: 10px;
   flex-wrap: wrap;
   padding-top: 2px;
+}
+
+.hub-merge-even {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.hub-merge-even input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex: none;
+  accent-color: var(--lb-accent);
+}
+
+.hub-merge-even-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .hub-merge-name {

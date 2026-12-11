@@ -20,7 +20,7 @@ export async function compressImages(
   const doc = await PDFDocument.load(new Uint8Array(bytes), { updateMetadata: false });
   const report: ImageReport = { recompressed: 0, skipped: 0 };
   if (typeof createImageBitmap !== 'function') {
-    // no decoder in this environment (a test runner, a worker): nothing is "skipped" in the document sense
+    // no decoder in this environment (a test runner): nothing is "skipped" in the document sense
     return { bytes, images: report };
   }
 
@@ -40,7 +40,7 @@ export async function compressImages(
 
       const dict = stream.dict;
       if (dict.lookup(PDFName.of('Subtype')) !== PDFName.of('Image')) continue;
-      // a mask, a spot colour or a JPEG 2000 stream is not something a canvas round trip can keep honest
+      // a mask, a spot colour or a JPEG 2000 stream is not a canvas round trip that can be kept honest
       const unsupported =
         dict.lookup(PDFName.of('Filter')) !== PDFName.of('DCTDecode') ||
         dict.has(PDFName.of('SMask')) ||
@@ -67,6 +67,36 @@ export async function compressImages(
   return { bytes: output, images: report };
 }
 
+/**
+ * A canvas that exists both on the main thread and in a worker: the reader compresses from the dialog,
+ * the hub's Compress tool from its own worker. `OffscreenCanvas` is the worker-safe side.
+ */
+async function jpegBlob(
+  bitmap: ImageBitmap,
+  width: number,
+  height: number,
+  quality: number,
+): Promise<Blob | null> {
+  if (
+    typeof OffscreenCanvas !== 'undefined' &&
+    typeof OffscreenCanvas.prototype.convertToBlob === 'function'
+  ) {
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0, width, height);
+    return canvas.convertToBlob({ type: 'image/jpeg', quality });
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.drawImage(bitmap, 0, 0, width, height);
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+}
+
 async function shrinkJpeg(
   contents: Uint8Array,
   dict: PDFDict,
@@ -78,15 +108,8 @@ async function shrinkJpeg(
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) return null;
-  context.drawImage(bitmap, 0, 0, width, height);
+  const blob = await jpegBlob(bitmap, width, height, quality);
   bitmap.close();
-
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
   if (!blob) return null;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   // never grow an image: a re-encode that costs bytes is not a compression

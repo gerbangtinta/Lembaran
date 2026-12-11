@@ -363,6 +363,22 @@
   padding: 14px;
 }
 
+.hub-tool-dialog-phone {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.hub-tool-dialog-phone .hub-tool-body {
+  padding: 14px;
+}
+
+.hub-tool-dialog-phone .hub-tool-foot {
+  padding: 12px 14px;
+}
+
 .hub-merge-phone {
   display: flex;
   flex-direction: column;
@@ -479,6 +495,16 @@
 
 .hub-merge-phone-foot .hub-merge-name {
   min-width: 100%;
+}
+
+.hub-merge-phone-foot .hub-merge-even {
+  flex-basis: 100%;
+  font-size: 12.5px;
+}
+
+.hub-merge-phone-foot .hub-merge-even input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
 }
 
 .hub-merge-phone-foot > .lb-primary,

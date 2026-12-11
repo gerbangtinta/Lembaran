@@ -7,6 +7,35 @@ is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and r
 Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
 that were made instead of code.
 
+## 2026-12-12
+
+- **Compress PDF as a hub tool, on the reader's own dialog (`Lembaran.PdfKit/`, `Lembaran.App/src/feature/compress/`, `presentations/component/{CompressCard,CompressPanel}`, `mobile/MobileCompressPanel`, `Lembaran.Pdf/src/presentations/ui/CompressDialog.tsx`):**
+  - Added `@lembaran/pdfkit` (`Lembaran.PdfKit`) as the shared PDF library: the compression engine moved
+    out of `Lembaran.Pdf/src/feature/compress/` (that folder is now a one-line re-export), the
+    `CompressDialog` moved to `@lembaran/pdfkit/ui`, and its `compress.css` carries the exact
+    `pdf-modal`/`pdf-check`/`pdf-chip`/`pdf-size`/`pdf-ghost`/`pdf-primary` rules. The reader and the hub
+    render the same component and classes; the reader's `pdf.css` still has its copy, so the reader is
+    visually unchanged.
+  - `images.ts` now encodes through `OffscreenCanvas` when it exists and falls back to a DOM canvas, so
+    the engine works in a worker. `Lembaran.PdfKit/src/settings.ts` holds the presets/ladder/types with
+    no `pdf-lib` import; the shared dialog imports that, which keeps `pdf-lib` out of the hub's UI chunk.
+  - `CompressDialog` takes a required `compressWith(options)` runner. The reader's wrapper supplies
+    `compress(baked, options)`; the hub supplies `compress.worker.ts` over a client that writes the file
+    once and sends only options per pass. `canOverwrite` stays false in the hub; the save writes into
+    `compress/` (local `readwrite` or a OneDrive child) or leaves a Download row when no folder is bound.
+  - Added the **Compress PDF** card to both Tools layouts and the lazy `CompressPanel` /
+    `MobileCompressPanel` popups. The original reader Compress button/dialog is untouched.
+  - Merge gained a persisted **Even page count** toggle (`localStorage['lembaran.merge.even']`):
+    `PdfMerger.finish({ evenPages })` appends one blank page of the last page's paper when the count is
+    odd, and `MergeOutcome.padded` carries it into the result strip.
+  - Measured: hub first load **122.2 → 122.4 kB gzip** (CSS 7.37 kB gzip), merge worker
+    **423.9 kB raw / 176.4 kB gzip**, compress worker **425.1 kB raw / 176.8 kB gzip**, shared compress
+    dialog chunk **11.3 kB / 4.2 kB gzip**, compress CSS **3.3 kB / 0.95 kB gzip**; the hub's initial
+    and compress UI chunks contain no `PDFDocument`/`pdf-lib`.
+  - Verified: `npm run typecheck` clean; **45** framework tests, **29** hub tests (merge even-pages +3),
+    **72** PDF reader tests, **3** PdfKit tests, all workspaces green; `licenses:check`, `large-files:check`
+    (`hub.css` 1,871 lines), `readers:check`, `npm run build` (10.9 s).
+
 ## 2026-12-11
 
 - **Merge PDF hub tool (`Lembaran.App/src/feature/merge/`, `presentations/component/Merge*`, `mobile/MobileMergePanel`, `Lembaran/src/{folders,opfs,cloud}`):**
