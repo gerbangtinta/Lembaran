@@ -4,9 +4,8 @@ export interface TextHit {
 }
 
 /**
- * Case-insensitive, non-overlapping hits inside one text node. Matches that straddle two
- * nodes are not found: docx-preview splits runs at every formatting change, and a query
- * that spans a bold boundary is not worth re-flowing the page for.
+ * Case-insensitive, non-overlapping hits inside one string. The layout scanner runs this over a
+ * whole line's plain text (all its runs joined), so a query that spans a bold boundary still hits.
  */
 export function findInText(text: string, query: string, limit = 500): TextHit[] {
   if (query.length === 0) return [];

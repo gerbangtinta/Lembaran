@@ -3,6 +3,10 @@
 What the app can do, by version, in plain terms. The code-level record is
 [CHANGELOG-DEV.md](CHANGELOG-DEV.md).
 
+# 0.1.4-alpha — in progress
+
+- **Word-like Word reader: edit, build tables and place pictures without breaking the file.** The Word reader now lays documents out with Lembaran's own DOCX engine: each page keeps the document's paper size, orientation and margins, text flows onto the next page at Word's own measured break points, paragraph and character styles come from the file's style sheet, bullets and numbering render with hanging indents, table cells wrap and grow their rows, a table's header row repeats on every page it spans, running headers and footers resolve `PAGE`/`NUMPAGES`, and inline or anchored pictures appear at their placed size, crop and rotation. **Edit** mode adds a Word-style ribbon — styles (Normal, Title, Subtitle, Heading 1–3), font family and size, bold/italic/underline, colour and highlight, alignment, line spacing, space after, indent; a paragraph ruler and a headings outline; a table builder (pick up to 6×6, then add or remove rows and columns, repeat a header row, merge right, shade cells); picture controls (inline or anchored, width/height, X/Y offset, rotation, crop per edge, delete); and double-click text editing on any paragraph or table cell. **Save** writes back into the file you opened by surgical OOXML patch, so the document's own styles, numbering and every untouched part (photos, document properties, footers) stay exactly as they were; **Save copy** and OneDrive conflict handling work as in the PDF reader. `docx-preview` is no longer used. The phone reader has its own shell for pages, zoom, find and page numbers; editing is desktop-only for now.
+
 # 0.1.3-alpha — in progress
 
 - **Faster large-PDF opening and scrolling.** `Lembaran.Pdf` now initializes its off-thread render worker in parallel with opening the document, measures page sizes lazily around the visible page instead of flooding all 500+ pages at once, uses cached binary-searched page offsets during scroll, and recovers cleanly if the browser loses its WebGPU device.

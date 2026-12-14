@@ -37,7 +37,7 @@ Re-measure before contradicting a number here.
 | `pptxjs` | MIT | Stale, low fidelity, no maintained fork. |
 | `hyperformula` | GPL-3.0-only | Would put copyleft on the spreadsheet core; unnecessary once the engine calculates. |
 | MuPDF | AGPL-3.0 | Commercial licence otherwise; pdf.js is Apache-2.0 and sufficient. |
-| `docx-preview` | Apache-2.0 | Not rejected — held as the light fallback (0.02 MB gzip) if 4 MB is ever too much. Re-flows DOCX as HTML, so tables and floats drift. |
+| `docx-preview` | Apache-2.0 | Shipped the read-only Word reader in 0.1.0, removed in 0.1.4-alpha: it re-flowed DOCX as HTML (offices documented by measured page height), could not edit, and pulled `jszip`. Replaced by the in-repo `Lembaran.Docs/src/engine/`; keep only as a cautionary reference. |
 | SheetJS CE | Apache-2.0 | Parses XLSX but does not render it, so the grid is still ours to write. |
 
 **A licence has no performance property.** C++→WASM is not automatically fast; in a browser the runtime

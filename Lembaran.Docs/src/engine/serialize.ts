@@ -47,25 +47,79 @@ interface RelEntry {
   target: string;
 }
 
+const REL_IMAGE_TYPE = REL_IMAGE;
+
+function parseExistingRels(relsXml: string | null): RelEntry[] {
+  if (!relsXml) return [];
+  const out: RelEntry[] = [];
+  const re = /<Relationship\b([^>]*)\/?>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(relsXml)) !== null) {
+    const id = readAttrLocal(m[1]!, 'Id');
+    const type = readAttrLocal(m[1]!, 'Type');
+    const target = readAttrLocal(m[1]!, 'Target');
+    if (id && type && target) out.push({ id, type, target });
+  }
+  return out;
+}
+
+function readAttrLocal(header: string, name: string): string | undefined {
+  const match = header.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*"([^"]*)"`));
+  return match ? match[1] : undefined;
+}
+
+function maxNumberedPart(parts: string[], pattern: RegExp): number {
+  let max = 0;
+  for (const part of parts) {
+    const m = pattern.exec(part);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
+}
+
 class BuildContext {
-  readonly rels: RelEntry[] = [
-    { id: 'rId1', type: REL_STYLES, target: 'styles.xml' },
-    { id: 'rId2', type: REL_NUMBERING, target: 'numbering.xml' },
-    { id: 'rId3', type: REL_SETTINGS, target: 'settings.xml' },
-  ];
+  readonly rels: RelEntry[];
+  private readonly existingIds = new Set<string>();
   readonly mediaToWrite = new Map<string, Uint8Array>();
   readonly mediaExts = new Set<string>();
   readonly headerParts = new Map<string, string>();
   readonly footerParts = new Map<string, string>();
-  private nextRelNum = 4;
+  private nextRelNum = 1;
   private nextMediaNum = 1;
   private nextDocPrId = 1;
   private nextHeaderNum = 1;
   private nextFooterNum = 1;
   private readonly mediaPathToRelId = new Map<string, string>();
 
+  constructor(existing: { rels: RelEntry[]; parts: string[] }) {
+    this.rels = [...existing.rels];
+    for (const rel of existing.rels) {
+      this.existingIds.add(rel.id);
+      const num = /^rId(\d+)$/.exec(rel.id);
+      if (num) this.nextRelNum = Math.max(this.nextRelNum, Number(num[1]) + 1);
+      if (rel.type === REL_IMAGE_TYPE) {
+        const target = rel.target.replace(/^\/+/, '');
+        const path = target.startsWith('word/') ? target : `word/${target}`;
+        if (!this.mediaPathToRelId.has(path)) this.mediaPathToRelId.set(path, rel.id);
+      }
+    }
+    // The document always relates to styles, numbering and settings; keep existing ids, add missing.
+    const ensureRel = (type: string, target: string) => {
+      if (this.rels.some((r) => r.type === type && r.target === target)) return;
+      this.allocRel(type, target);
+    };
+    ensureRel(REL_STYLES, 'styles.xml');
+    ensureRel(REL_NUMBERING, 'numbering.xml');
+    ensureRel(REL_SETTINGS, 'settings.xml');
+    this.nextMediaNum = maxNumberedPart(existing.parts, /^word\/media\/image_(\d+)\.[a-z0-9]+$/i) + 1;
+    this.nextHeaderNum = maxNumberedPart(existing.parts, /^word\/header(\d+)\.xml$/i) + 1;
+    this.nextFooterNum = maxNumberedPart(existing.parts, /^word\/footer(\d+)\.xml$/i) + 1;
+  }
+
   allocRel(type: string, target: string): string {
-    const id = `rId${this.nextRelNum++}`;
+    let id = `rId${this.nextRelNum++}`;
+    while (this.existingIds.has(id)) id = `rId${this.nextRelNum++}`;
+    this.existingIds.add(id);
     this.rels.push({ id, type, target });
     return id;
   }
@@ -78,7 +132,12 @@ class BuildContext {
     if (img.dataUrl) {
       const decoded = decodeDataUrl(img.dataUrl);
       if (!decoded) return null;
+      // New image bytes always get a fresh media part; an existing block whose bytes were replaced
+      // keeps its own path only when no other image references it (mediaPath is reused only if set
+      // and the part is being written for this block).
       const targetPath = img.mediaPath ?? `word/media/image_${this.nextMediaNum++}.${decoded.ext}`;
+      // Remember the allocated part path on the model so a second save reuses the same media part.
+      if (!img.mediaPath) img.mediaPath = targetPath;
       const relTarget = targetPath.startsWith('word/') ? targetPath.slice(5) : targetPath;
       this.mediaToWrite.set(targetPath, decoded.bytes);
       this.mediaExts.add(decoded.ext);
@@ -90,7 +149,11 @@ class BuildContext {
     }
     if (img.mediaPath && (!existingPkg || existingPkg.hasPart(img.mediaPath))) {
       const existingId = this.mediaPathToRelId.get(img.mediaPath);
-      if (existingId) return existingId;
+      if (existingId) {
+        const extMatch = /\.([a-z0-9]+)$/i.exec(img.mediaPath);
+        if (extMatch) this.mediaExts.add(extMatch[1]!.toLowerCase());
+        return existingId;
+      }
       const relTarget = img.mediaPath.startsWith('word/') ? img.mediaPath.slice(5) : img.mediaPath;
       const extMatch = /\.([a-z0-9]+)$/i.exec(img.mediaPath);
       if (extMatch) this.mediaExts.add(extMatch[1]!.toLowerCase());
@@ -161,7 +224,11 @@ function serializeRun(run: DocxRun): string {
     );
   }
 
-  return `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(run.text)}</w:t></w:r>`;
+  const parts = run.text.split('\t');
+  const content = parts
+    .map((part) => `<w:t xml:space="preserve">${escapeXml(part)}</w:t>`)
+    .join('<w:tab/>');
+  return `<w:r>${rPr}${content}</w:r>`;
 }
 
 function serializeSectionPr(section: DocxSectionSpec, ctx: BuildContext, existingPkg?: OpcPackage): string {
@@ -222,7 +289,9 @@ function serializeParagraph(
   const s = p.style;
   const pPrParts: string[] = [];
 
-  const styleId = s?.heading ? `Heading${s.heading}` : s?.styleId;
+  // Keep the document's own style id when it has one (including custom styles that carry an
+  // outline level); fall back to HeadingN only for paragraphs created with `heading` alone.
+  const styleId = s?.styleId ?? (s?.heading ? `Heading${s.heading}` : undefined);
   if (styleId && styleId !== 'Normal') {
     pPrParts.push(`<w:pStyle w:val="${styleId}"/>`);
   }
@@ -373,8 +442,13 @@ function serializeTable(tbl: DocxTableBlock, ctx: BuildContext, existingPkg?: Op
     })
     .join('');
 
+  const cellMar =
+    tbl.cellPaddingTwips !== undefined
+      ? `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="${Math.round(tbl.cellPaddingTwips)}" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="${Math.round(tbl.cellPaddingTwips)}" w:type="dxa"/></w:tblCellMar>`
+      : '';
+
   return (
-    `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>${tblBorders}</w:tblPr>` +
+    `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>${tblBorders}${cellMar}</w:tblPr>` +
     `${tblGrid}${rowsXml}</w:tbl>`
   );
 }
@@ -445,9 +519,96 @@ const ROOT_RELS_XML =
   `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>` +
   `</Relationships>`;
 
+const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
+
+/** Merge new defaults/overrides into an existing `[Content_Types].xml` so untouched parts keep theirs. */
+function buildContentTypes(existingXml: string | null, ctx: BuildContext, model: DocxModel): string {
+  const neededDefaults = new Map<string, string>([
+    ['rels', 'application/vnd.openxmlformats-package.relationships+xml'],
+    ['xml', 'application/xml'],
+  ]);
+  if (ctx.mediaExts.has('png') || model.blocks.some((b) => b.kind === 'image' && b.dataUrl?.startsWith('data:image/png'))) {
+    neededDefaults.set('png', 'image/png');
+  }
+  if (ctx.mediaExts.has('jpeg') || ctx.mediaExts.has('jpg')) {
+    neededDefaults.set('jpeg', 'image/jpeg');
+    neededDefaults.set('jpg', 'image/jpeg');
+  }
+  if (ctx.mediaExts.has('webp')) neededDefaults.set('webp', 'image/webp');
+  if (ctx.mediaExts.has('gif')) neededDefaults.set('gif', 'image/gif');
+  if (ctx.mediaExts.has('bmp')) neededDefaults.set('bmp', 'image/bmp');
+
+  const neededOverrides = new Map<string, string>([
+    ['/word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'],
+    ['/word/styles.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml'],
+    ['/word/numbering.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml'],
+    ['/word/settings.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml'],
+  ]);
+  for (const p of ctx.headerParts.keys()) {
+    neededOverrides.set(`/${p}`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml');
+  }
+  for (const p of ctx.footerParts.keys()) {
+    neededOverrides.set(`/${p}`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml');
+  }
+
+  if (!existingXml) {
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Types xmlns="${CT_NS}">` +
+      [...neededDefaults].map(([ext, ct]) => `<Default Extension="${ext}" ContentType="${ct}"/>`).join('') +
+      [...neededOverrides].map(([part, ct]) => `<Override PartName="${part}" ContentType="${ct}"/>`).join('') +
+      `</Types>`
+    );
+  }
+
+  // Existing defaults: keep every entry, add a Default only for a new extension.
+  const existingExts = new Set<string>();
+  const defaultRe = /<Default\b([^>]*)\/?>/g;
+  let dm: RegExpExecArray | null;
+  while ((dm = defaultRe.exec(existingXml)) !== null) {
+    const ext = readAttrLocal(dm[1]!, 'Extension');
+    if (ext) existingExts.add(ext.toLowerCase());
+  }
+  const existingParts = new Set<string>();
+  const overrideRe = /<Override\b([^>]*)\/?>/g;
+  let om: RegExpExecArray | null;
+  while ((om = overrideRe.exec(existingXml)) !== null) {
+    const part = readAttrLocal(om[1]!, 'PartName');
+    if (part) existingParts.add(part);
+  }
+  const extraDefaults = [...neededDefaults]
+    .filter(([ext]) => !existingExts.has(ext))
+    .map(([ext, ct]) => `<Default Extension="${ext}" ContentType="${ct}"/>`)
+    .join('');
+  const extraOverrides = [...neededOverrides]
+    .filter(([part]) => !existingParts.has(part))
+    .map(([part, ct]) => `<Override PartName="${part}" ContentType="${ct}"/>`)
+    .join('');
+
+  if (existingXml.includes('</Types>')) {
+    return existingXml.replace('</Types>', `${extraDefaults}${extraOverrides}</Types>`);
+  }
+  // Malformed/exotic: fall back to a complete rebuilt list.
+  return (
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Types xmlns="${CT_NS}">` +
+    [...neededDefaults].map(([ext, ct]) => `<Default Extension="${ext}" ContentType="${ct}"/>`).join('') +
+    [...neededOverrides].map(([part, ct]) => `<Override PartName="${part}" ContentType="${ct}"/>`).join('') +
+    `</Types>`
+  );
+}
+
 export async function serializeDocx(model: DocxModel, basePackage?: OpcPackage): Promise<Uint8Array> {
   const pkg = basePackage ?? OpcPackage.create();
-  const ctx = new BuildContext();
+  const isNew = !basePackage;
+  const existingRelsXml = basePackage?.hasPart('word/_rels/document.xml.rels')
+    ? await basePackage.readText('word/_rels/document.xml.rels')
+    : null;
+  const existingParts = pkg.listParts();
+  const ctx = new BuildContext({
+    rels: parseExistingRels(existingRelsXml),
+    parts: existingParts,
+  });
 
   const bodyXml = model.blocks.map((b) => serializeBlock(b, ctx, basePackage)).join('');
   const finalSectPr = serializeSectionPr(model.section, ctx, basePackage);
@@ -466,45 +627,32 @@ export async function serializeDocx(model: DocxModel, basePackage?: OpcPackage):
       .join('') +
     `</Relationships>`;
 
-  const contentDefaults = [
-    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-    '<Default Extension="xml" ContentType="application/xml"/>',
-    ...(ctx.mediaExts.has('png') ? ['<Default Extension="png" ContentType="image/png"/>'] : []),
-    ...(ctx.mediaExts.has('jpeg') || ctx.mediaExts.has('jpg')
-      ? ['<Default Extension="jpeg" ContentType="image/jpeg"/>', '<Default Extension="jpg" ContentType="image/jpeg"/>']
-      : []),
-    ...(ctx.mediaExts.has('webp') ? ['<Default Extension="webp" ContentType="image/webp"/>'] : []),
-    ...(ctx.mediaExts.has('gif') ? ['<Default Extension="gif" ContentType="image/gif"/>'] : []),
-  ].join('');
-
-  const overrides = [
-    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
-    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
-    '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>',
-    '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
-    ...[...ctx.headerParts.keys()].map(
-      (p) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
-    ),
-    ...[...ctx.footerParts.keys()].map(
-      (p) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>`,
-    ),
-  ].join('');
-
-  const contentTypesXml =
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${contentDefaults}${overrides}</Types>`;
+  const existingContentTypes = basePackage?.hasPart('[Content_Types].xml')
+    ? await basePackage.readText('[Content_Types].xml')
+    : null;
+  const contentTypesXml = buildContentTypes(existingContentTypes, ctx, model);
 
   const hasMirrored = Boolean(model.section.margins?.mirrored);
-  const settingsXml =
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<w:settings xmlns:w="${W_NS}">${hasMirrored ? '<w:mirrorMargins/>' : ''}</w:settings>`;
+  let settingsXml: string | null = null;
+  if (!pkg.hasPart('word/settings.xml')) {
+    settingsXml =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<w:settings xmlns:w="${W_NS}">${hasMirrored ? '<w:mirrorMargins/>' : ''}</w:settings>`;
+  } else if (hasMirrored) {
+    const existingSettings = await pkg.readText('word/settings.xml');
+    if (existingSettings && !/<w:mirrorMargins\b/.test(existingSettings) && existingSettings.includes('</w:settings>')) {
+      settingsXml = existingSettings.replace('</w:settings>', '<w:mirrorMargins/></w:settings>');
+    }
+  }
 
   if (!pkg.hasPart('_rels/.rels')) pkg.setText('_rels/.rels', ROOT_RELS_XML);
   pkg.setText('[Content_Types].xml', contentTypesXml);
   pkg.setText('word/document.xml', docXml);
-  pkg.setText('word/styles.xml', buildStylesXml(model));
-  pkg.setText('word/numbering.xml', NUMBERING_XML);
-  pkg.setText('word/settings.xml', settingsXml);
+  // Existing documents keep their own style sheet, numbering and settings; only a new package gets
+  // the built-in defaults. This is what keeps a patched Word file looking like itself in Word.
+  if (isNew || !pkg.hasPart('word/styles.xml')) pkg.setText('word/styles.xml', buildStylesXml(model));
+  if (isNew || !pkg.hasPart('word/numbering.xml')) pkg.setText('word/numbering.xml', NUMBERING_XML);
+  if (settingsXml !== null) pkg.setText('word/settings.xml', settingsXml);
   pkg.setText('word/_rels/document.xml.rels', docRelsXml);
 
   for (const [path, xml] of ctx.headerParts) pkg.setText(path, xml);

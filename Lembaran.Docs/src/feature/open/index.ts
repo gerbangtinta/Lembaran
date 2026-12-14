@@ -1,1 +1,1 @@
-export { DOCX_EXTENSIONS, DOCX_MIMES, openFromDisk } from './actions';
+export { DOCX_EXTENSIONS, DOCX_MIMES, OPEN_DOCX_MIME, openFromDisk } from './actions';

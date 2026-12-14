@@ -7,12 +7,81 @@ record, with its checked boxes and its struck-through audit trail intact.
 
 | Version | State | Sections |
 | --- | --- | --- |
+| `0.1.4-alpha` — 2026-12-15 | open | Word-like DOCX GUI on the in-repo engine: render, ruler/outline, edit (formatting, table builder, picture position), surgical save, phone read shell |
 | `0.1.3-alpha` — 2026-12-15 | open | Headless engines only (no UI): Raw WGSL True-DOD Graphics, Direct Binary OPC/ZIP Patcher, DOCX Engine, PPTX + Excel Engine |
 | `0.1.0-alpha` — 2026-11-24 | open | A · B · C · D1–D5 (read-only readers, in order) |
 
 A version closes when its boxes are ticked; a new one opens only when the user names it, and the
 heading date is the day it was named. Order matters where noted. **One format at a time**: a chunk is
 finished, tested and green before the next begins.
+
+# 0.1.4-alpha — open, named 2026-12-15
+
+Product rule: **the Word reader gets a Word-like GUI on the in-repo DOCX engine** — the document's
+own paper, margins and text region, text flowing onto the next page at Word's break points, tables
+splitting across pages with repeating header rows, pictures at their inline or anchored positions,
+and an edit mode whose formatting ribbon, table builder and picture controls save back into the same
+`.docx` by binary patch so the format is never broken. No new third-party dependency; the GUI lives
+in `Lembaran.Docs`.
+
+- [x] **Engine render path replaces `docx-preview`.** `feature/render/` opens the engine session
+      (`DocxEngineSession.open()` → `paginate({ measurer: createCanvasTextMeasurer() })`), lays out
+      every page at its own twip size and paints the flat True-DOD `PrimitiveBuffer` (page sheet,
+      paragraph shading, table cells/borders, cropped pictures) to a per-page canvas through
+      `createDodSurface(..., { preferBackend: 'canvas2d' })`; locked DOM text lines (runs, styles,
+      lists, tab spacers, `PAGE`/`NUMPAGES`) sit above it for selection and crisp zoom. Every page
+      selects the Canvas 2D tier on purpose: the GPU tiers reserve a 64-layer 1024² texture array
+      (~256 MB) per canvas, which a multi-page document would multiply past GPU memory and the
+      browser's context limit. Layout engine additions in the same slice: `word/styles.xml` chain
+      resolution (`style.inherited`), `word/numbering.xml` list markers with hanging indents and tab
+      spacers, cell text wrapping with content-driven row heights, `vMerge` spans, OOXML field
+      parsing (`fldSimple` + complex `fldChar`), anchored-image offsets and table borders/cell margins.
+      **Measured 2026-12-15:** reader entry **474.1 KB raw / 148.5 KB gzip** JS + **23.1 KB / 4.5 KB
+      gzip** CSS; `docx-preview` and its `jszip` runtime dependency removed (`package.json`,
+      `package-lock.json`); earlier published reader 148.8 KB gzip, so **+4.1 KB gzip** net for the
+      ribbon, ruler, editor and engine UI. Verified headless in Edge: 5 fixture pages, 167 lines,
+      header/footer "Page N of 5", landscape appendix 1056×816, zero external requests, no errors.
+- [x] **Word chrome.** Horizontal paragraph ruler (shaded page margins, text region, first-line/
+      hanging and left/right indent markers, tab stops) computed from the active paragraph's
+      effective style; headings outline rail from `getOutline()` that jumps to the heading's page;
+      page box and status bar; find moved to layout-driven highlights (`findLayoutHits`) so it
+      spans formatting runs inside a line without mutating React-owned DOM.
+- [x] **Edit mode.** Toolbar ribbon (`presentations/component/DocsRibbon.tsx`): style presets
+      (Normal, Title, Subtitle, Heading 1–3), font family/size, bold/italic/underline, colour and
+      highlight, alignment, line spacing, space after, indent, insert-table grid picker (6×6),
+      insert image. Inline text editor lays over the selected paragraph or cell (double-click;
+      Enter/blur commits, Escape cancels) and keeps the first run's formatting. The session gained
+      table builder ops (`createTableGrid`, `insertTableRow`, `deleteTableRow`, `insertTableColumn`,
+      `deleteTableColumn`, `setCellFill`, `toggleHeaderRow`, `mergeCellsRight`, section-aware
+      `contentWidthTwipsAt`), cell/paragraph text and run/paragraph formatting helpers, block
+      deletion and `updateImage`. Selecting a table cell or picture opens its contextual ribbon
+      group: row/column add/remove, header repeat, merge right, cell shading; inline/anchored
+      placement, width/height, X/Y offsets, rotation, crop per edge, delete.
+- [x] **Surgical save.** `feature/save/writeDocx.ts` (mirrors the PDF writer's overwrite/copy/
+      OneDrive-conflict flow, own code — never imports the PDF reader): `session.save()` →
+      `serializeDocx(model, pkg)` writes only `word/document.xml`, merged `document.xml.rels`,
+      merged `[Content_Types].xml` and new header/footer/media parts; an existing document keeps its
+      own `styles.xml`, `numbering.xml`, `settings.xml` and every untouched part byte-for-byte
+      (fixture test asserts identical CRC-32 for styles, numbering and `docProps/core.xml`, and
+      no duplicate relationships). Save over the opened file handle/OneDrive ref, Save copy via the
+      save picker, or replace the drive copy after a conflict. Fixture refreshed by
+      `scripts/make-sample-docx.mjs`: header/footer with `PAGE`/`NUMPAGES`, inline + anchored PNG,
+      page-splitting table with repeating header, explicit page break, landscape section break.
+- [x] **Phone shell, own files.** `presentations/mobile/DocsMobileShell.tsx` +
+      `presentations/mobile/docs-mobile.css`: pages, zoom/fit, find strip and page readout; phone
+      editing is deliberately out of this slice (see `LIMITATION.md`).
+- [x] **Gates.** `npm run typecheck`, `npm test` (**33** tests in `@lembaran/docs`: 22 engine + 11
+      reader/find/edit), `npm run licenses:check` (10 dependencies), `npm run large-files:check`
+      (`layout.ts` 1001 lines recorded), `npm run readers:check`, `npm run build` (11.2 s warm, 18.5 s cold); fonts in
+      the built CSS resolved to `/fonts/*` by the Docs build plugin.
+- [x] **Changelogs + dev notes:** `CHANGELOG.md` 0.1.4-alpha, `CHANGELOG-DEV.md` 2026-12-15,
+      `DEVNOTES.md`, `FRAMEWORK.md` (docx-preview row retired), `LIMITATION.md`.
+- [ ] Follow-up (deferred from 0.1.3's worker rule): run the DOCX engine inside a worker — the
+      parser is Worker-safe, but `createCanvasTextMeasurer` needs the self-hosted font bytes
+      registered in the worker and the session/RPC seam (Comlink) built first. Today it runs on the
+      main thread, recorded like Excel and PowerPoint. Also deferred: undo/redo history, footnotes/
+      endnotes/comments/tracked changes/text boxes, floating-text wrap around anchored images, row
+      splitting across pages, header/footer images and tables, EMF/WMF pictures.
 
 # 0.1.3-alpha — open, named 2026-12-15
 
@@ -151,10 +220,13 @@ request. Its own Playwright spec is part of the chunk, not a later task.
 - [x] **Gate before writing the adapter:** the read-only payload question is answered — `@betteroffice/docx`
       keeps its layout in the editor module, so a reader would ship the 23.85 MB editing WASM it must never
       fetch. Gate failed; escalated as the plan allowed.
-- [x] `docx-preview` (Apache-2.0) adapter: real pages, zoom, page navigation, find with highlights,
+- [x] ~~`docx-preview` (Apache-2.0) adapter: real pages, zoom, page navigation, find with highlights,
       full screen, keyboard, phone shell. Own GUI. Fixture: `samples/hello.docx`, regenerated by
-      `scripts/make-sample-docx.mjs`.
-- [x] Measured: 148.8 KB gzip reader, 2 pages laid out, zero external requests (46 resources).
+      `scripts/make-sample-docx.mjs`.~~ Superseded in `0.1.4-alpha`: the reader now renders through
+      the in-repo `Lembaran.Docs/src/engine` and `docx-preview` is removed from the bundle.
+- [x] ~~Measured: 148.8 KB gzip reader, 2 pages laid out, zero external requests (46 resources).~~
+      Superseded by `0.1.4-alpha`: 148.5 KB gzip JS + 4.5 KB gzip CSS, 5 fixture pages, zero
+      external requests.
 - [ ] 20 real-world files still to be run through it; the fixture proves the pipeline, not the corpus.
 
 ### D3. PPTX

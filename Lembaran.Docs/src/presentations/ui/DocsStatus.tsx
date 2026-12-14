@@ -7,9 +7,12 @@ interface Props {
   pages: number;
   page: number;
   zoom: number;
+  editMode: boolean;
+  dirty: boolean;
+  status: string | null;
 }
 
-export function DocsStatus({ name, pages, page, zoom }: Props) {
+export function DocsStatus({ name, pages, page, zoom, editMode, dirty, status }: Props) {
   return (
     <StatusBar>
       <StatusName title={name}>{name}</StatusName>
@@ -19,7 +22,19 @@ export function DocsStatus({ name, pages, page, zoom }: Props) {
       <span>{pageLabel(page, pages)}</span>
       <StatusSeparator />
       <span>{zoomLabel(zoom)}</span>
-      <StatusHint>+ − zoom · 0 fit · F full screen</StatusHint>
+      {editMode && (
+        <>
+          <StatusSeparator />
+          <span>{dirty ? 'Unsaved changes' : 'Editing'}</span>
+        </>
+      )}
+      {status !== null && (
+        <>
+          <StatusSeparator />
+          <span role="status">{status}</span>
+        </>
+      )}
+      <StatusHint>+ − zoom · ← → pages · 0 fit · F full screen · Ctrl+F find</StatusHint>
     </StatusBar>
   );
 }

@@ -80,6 +80,16 @@ export interface DocxRun {
 
 export type DocxHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
+/**
+ * Effective properties inherited from `word/styles.xml` (docDefaults + the paragraph's style chain).
+ * The parser resolves the chain once and attaches the result here; layout consults it, the serializer
+ * never writes it, so saving never turns style formatting into direct formatting.
+ */
+export interface DocxStyleDefaults {
+  run?: DocxRunStyle;
+  paragraph?: Pick<DocxParagraphStyle, 'align' | 'spacing' | 'ruler' | 'keepNext' | 'keepLines'>;
+}
+
 export interface DocxParagraphStyle {
   heading?: DocxHeadingLevel;
   styleId?: 'Normal' | 'Title' | 'Subtitle' | 'Heading1' | 'Heading2' | 'Heading3' | 'Heading4' | 'Heading5' | 'Heading6';
@@ -97,6 +107,8 @@ export interface DocxParagraphStyle {
   widowControl?: boolean;
   /** Set when parsing a Word-saved `.docx` containing `<w:lastRenderedPageBreak/>`. */
   hadWordPageBreak?: boolean;
+  /** Resolved style-chain defaults (read-only during layout; never serialized). */
+  inherited?: DocxStyleDefaults;
 }
 
 export interface DocxParagraphBlock {
@@ -149,6 +161,8 @@ export interface DocxTableBlock {
   rows: DocxTableRow[];
   borderColor?: string;
   borderSizePt?: number;
+  /** Default horizontal cell margin from `<w:tblCellMar>` (twips per side). */
+  cellPaddingTwips?: number;
 }
 
 export interface DocxHeaderFooter {
@@ -232,4 +246,56 @@ export function resolvePaperSize(section: DocxSectionSpec): { widthTwips: number
 
 export function paragraphPlainText(p: DocxParagraphBlock): string {
   return p.runs.map((r) => r.text).join('');
+}
+
+/** The run style a paragraph's first text inherits from the document style chain. */
+export function inheritedRunStyle(p: DocxParagraphBlock): DocxRunStyle {
+  return p.style?.inherited?.run ?? {};
+}
+
+/** Effective paragraph properties: explicit paragraph formatting over the resolved style chain. */
+export function effectiveParagraph(p: DocxParagraphBlock): {
+  align: DocxAlign;
+  spacing?: DocxSpacing;
+  ruler?: DocxRuler;
+  keepNext: boolean;
+  keepLines: boolean;
+} {
+  const base = p.style?.inherited?.paragraph;
+  const explicit = p.style;
+  const spacing =
+    base?.spacing || explicit?.spacing
+      ? {
+          ...(base?.spacing ?? {}),
+          ...(explicit?.spacing ?? {}),
+        }
+      : undefined;
+  const ruler =
+    base?.ruler || explicit?.ruler
+      ? {
+          ...(base?.ruler ?? {}),
+          ...(explicit?.ruler ?? {}),
+          ...(explicit?.ruler?.tabs || base?.ruler?.tabs
+            ? { tabs: explicit?.ruler?.tabs ?? base?.ruler?.tabs }
+            : {}),
+        }
+      : undefined;
+  return {
+    align: explicit?.align ?? base?.align ?? 'left',
+    spacing,
+    ruler,
+    keepNext: Boolean(explicit?.keepNext ?? base?.keepNext),
+    keepLines: Boolean(explicit?.keepLines ?? base?.keepLines),
+  };
+}
+
+/** Effective run style: the run's own properties over the paragraph's inherited chain. */
+export function effectiveRunStyle(p: DocxParagraphBlock, run: DocxRun, model: DocxModel): DocxRunStyle {
+  const base = inheritedRunStyle(p);
+  return {
+    fontFamily: model.defaultFont ?? 'Calibri',
+    fontSizePt: model.defaultFontSizePt ?? 11,
+    ...base,
+    ...(run.style ?? {}),
+  };
 }

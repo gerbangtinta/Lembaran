@@ -1,26 +1,26 @@
 /*
- * The frame's own colours only. The host sends `--pk-*` tokens on the document root; every rule falls back to a
- * neutral of its own, so a host that sends nothing still gets a readable page.
+ * Lembaran design tokens — defaults only; a host may override any `--lem-*` token via `host:theme`.
+ * Every rule falls back to a readable neutral, so a host that sends nothing still gets a clean page.
  */
 
 :root {
-  --cv-bg: var(--pk-bg, #f6f7f9);
-  --cv-panel: var(--pk-panel, #ffffff);
-  --cv-line: var(--pk-line, #d8dde3);
-  --cv-ink: var(--pk-ink, #1d2733);
-  --cv-dim: var(--pk-dim, #5c6b7a);
-  --cv-accent: var(--pk-accent, #2f6f4e);
-  --cv-font: var(--pk-font, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  --cv-pad: var(--pk-gap, 8px);
+  --cv-bg: var(--lem-bg, #f6f7f9);
+  --cv-panel: var(--lem-surface, #ffffff);
+  --cv-line: var(--lem-border, #d8dde3);
+  --cv-ink: var(--lem-text, #1d2733);
+  --cv-dim: var(--lem-text-dim, #5c6b7a);
+  --cv-accent: var(--lem-accent, #2f6f4e);
+  --cv-font: var(--lem-font, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  --cv-pad: var(--lem-gap, 8px);
   color-scheme: light;
 }
 
-:root[data-mode='night'] {
-  --cv-bg: var(--pk-bg, #12171d);
-  --cv-panel: var(--pk-panel, #1a2128);
-  --cv-line: var(--pk-line, #2c3742);
-  --cv-ink: var(--pk-ink, #e6ecf2);
-  --cv-dim: var(--pk-dim, #9aabb9);
+:root[data-lem-mode='night'] {
+  --cv-bg: var(--lem-bg, #12171d);
+  --cv-panel: var(--lem-surface, #1a2128);
+  --cv-line: var(--lem-border, #2c3742);
+  --cv-ink: var(--lem-text, #e6ecf2);
+  --cv-dim: var(--lem-text-dim, #9aabb9);
   color-scheme: dark;
 }
 
@@ -109,7 +109,7 @@ body {
 }
 
 .cv-note.is-bad {
-  color: var(--pk-danger, #b3261e);
+  color: var(--lem-danger, #b3261e);
 }
 
 /* docx-preview owns everything inside the paper; only the page box is dressed here. */

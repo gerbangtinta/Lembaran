@@ -1,12 +1,11 @@
 import { defineConfig, type Plugin } from 'vite';
-import react from '@vitejs/plugin-react';
 import { cp } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const here = import.meta.dirname;
-const out = resolve(here, '../../dist/pdf');
+const out = resolve(here, '../../dist/pdf-reader');
 
 function pdfjsDistDir(): string {
   try {
@@ -16,10 +15,10 @@ function pdfjsDistDir(): string {
   }
 }
 
-// pdf.js fetches fonts and CMaps at runtime; they must come from this origin, never a CDN.
+// pdf.js fetches fonts, CMaps and wasm at runtime; they must come from this origin, never a CDN.
 function pdfjsAssets(): Plugin {
   return {
-    name: 'cendekia-pdfjs-assets',
+    name: 'lembaran-pdfjs-assets',
     async closeBundle() {
       const pkg = pdfjsDistDir();
       await cp(resolve(pkg, 'standard_fonts'), resolve(out, 'pdfjs/standard_fonts'), { recursive: true });
@@ -29,14 +28,14 @@ function pdfjsAssets(): Plugin {
 }
 
 /**
- * The Cendekia plugin for the Lembaran PDF reader. It mounts `PdfApp` from `@lembaran/pdf` and owns the
- * host channel, so the reader app itself stays generic and this plugin is the only part that knows the
- * `cendekia` wire token. Output lands beside the reader's other builds, `Lembaran/dist/pdf`, on `/pdf/`.
+ * Lembaran's PDF reader engine plugin — headless and minimal.
+ *
+ * It carries no React and no viewer UI: only the engine channel (`openPdf`, `exportDocumentPages`,
+ * page rendering). Output lands at `Lembaran/dist/pdf-reader`, served at `/pdf-reader/`.
  */
 export default defineConfig({
-  base: '/pdf/',
-  plugins: [react(), pdfjsAssets()],
-  resolve: { dedupe: ['react', 'react-dom'] },
+  base: '/pdf-reader/',
+  plugins: [pdfjsAssets()],
   publicDir: false,
   build: {
     copyPublicDir: false,

@@ -10,7 +10,7 @@ import { DocxViewer } from './viewer';
 import './viewer.css';
 
 /**
- * The Cendekia plugin for Lembaran's Word reader.
+ * Lembaran's Word reader plugin.
  *
  * It is a viewer and nothing else. The host opens the file — `?path=&name=` into OPFS — and this program lays
  * it out, shows it, steps the page and zooms. There is no file picker, no download and no editor here, because
@@ -23,7 +23,8 @@ import './viewer.css';
 const params = new URLSearchParams(location.search);
 const sourcePath = params.get('path');
 const sourceName = params.get('name') ?? 'document.docx';
-const hosted = params.get('host') === 'cendekia';
+// The host names itself as data; the plugin only checks that a host asked for a channel.
+const hosted = Boolean(params.get('host'));
 
 /**
  * The host's API slot and the listener exist before React renders. A host greets on its frame's `load`, which

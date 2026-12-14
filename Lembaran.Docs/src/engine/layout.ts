@@ -9,14 +9,16 @@
  *  - Honours Word's OS/2 single-line height ratios, `max(prevAfter, nextBefore)` spacing
  *    collapse, top-of-page spaceBefore suppression, ruler indents & tab stops, `keepNext`,
  *    `keepLines`, `widowControl`, `pageBreakBefore`/`pageBreakAfter`, multi-page table splitting
- *    with repeating `<w:tblHeader/>`, multi-section/multi-column breaks, and `PAGE`/`NUMPAGES`.
+ *    with repeating `<w:tblHeader/>`, cell text wrapping and vertical merges, list bullet and
+ *    number markers, multi-section/multi-column breaks, and `PAGE`/`NUMPAGES`.
+ *  - Document style-chain defaults (`p.style.inherited`) are consulted here and never written back.
  */
 
 import { PrimitiveBuffer } from '@lembaran/graphics';
 import { inToTwips, ptToTwips, twipsToPx } from '@lembaran/ooxml';
 import {
   DEFAULT_DOCX_MARGINS,
-  paragraphPlainText,
+  effectiveParagraph,
   resolvePaperSize,
   type DocxBlock,
   type DocxImageBlock,
@@ -113,6 +115,10 @@ export interface DocxRunSlice {
   strike: boolean;
   highlight?: string;
   shading?: string;
+  superscript?: boolean;
+  subscript?: boolean;
+  /** Present on a tab run: the empty span occupies this many twips of horizontal space. */
+  tabTwips?: number;
 }
 
 export interface DocxLineProjection {
@@ -123,6 +129,8 @@ export interface DocxLineProjection {
   widthPx: number;
   heightPx: number;
   align: string;
+  /** True on the final line of the paragraph (justify leaves the last line left-aligned). */
+  lastInBlock?: boolean;
   runs: DocxRunSlice[];
 }
 
@@ -195,7 +203,7 @@ function headingFontSizePt(heading: number | undefined, defaultPt: number): numb
 }
 
 function resolveLineHeightTwips(p: DocxParagraphBlock, fontFamily: string, fontSizePt: number): number {
-  const spc = p.style?.spacing;
+  const spc = effectiveParagraph(p).spacing;
   const baseSingle = os2LineHeightTwips(fontFamily, fontSizePt);
   if (!spc || spc.line === undefined) return Math.round(baseSingle * 1.08);
   const rule = spc.lineRule ?? 'auto';
@@ -205,23 +213,37 @@ function resolveLineHeightTwips(p: DocxParagraphBlock, fontFamily: string, fontS
 }
 
 function resolveRunSlice(run: DocxRun, p: DocxParagraphBlock, model: DocxModel, pageNum?: number, totalPages?: number): DocxRunSlice {
-  const defaultPt = headingFontSizePt(p.style?.heading, model.defaultFontSizePt ?? 11);
   let text = run.text;
   if (run.field === 'PAGE' && pageNum !== undefined) text = String(pageNum);
   else if (run.field === 'NUMPAGES' && totalPages !== undefined) text = String(totalPages);
 
+  const merged = { ...(p.style?.inherited?.run ?? {}), ...(run.style ?? {}) };
+  const heading = p.style?.heading;
+  const defaultPt = headingFontSizePt(heading, model.defaultFontSizePt ?? 11);
   return {
     text,
-    fontFamily: run.style?.fontFamily ?? model.defaultFont ?? 'Calibri',
-    fontSizePt: run.style?.fontSizePt ?? defaultPt,
-    color: run.style?.color ?? (p.style?.heading && p.style.heading <= 2 ? '#1E3A8A' : '#0F172A'),
-    bold: Boolean(run.style?.bold || p.style?.heading),
-    italic: Boolean(run.style?.italic),
-    underline: Boolean(run.style?.underline),
-    strike: Boolean(run.style?.strike),
-    highlight: run.style?.highlight,
-    shading: run.style?.shading,
+    fontFamily: merged.fontFamily ?? model.defaultFont ?? 'Calibri',
+    fontSizePt: merged.fontSizePt ?? defaultPt,
+    color: merged.color ?? (heading && heading <= 2 ? '#1E3A8A' : '#0F172A'),
+    bold: Boolean(merged.bold || heading),
+    italic: Boolean(merged.italic),
+    underline: Boolean(merged.underline),
+    strike: Boolean(merged.strike),
+    ...(merged.highlight ? { highlight: merged.highlight } : {}),
+    ...(merged.shading ? { shading: merged.shading } : {}),
+    ...(merged.superscript ? { superscript: true } : {}),
+    ...(merged.subscript ? { subscript: true } : {}),
   };
+}
+
+function spacingBeforeTwips(p: DocxParagraphBlock): number {
+  const spc = effectiveParagraph(p).spacing;
+  return ptToTwips(spc?.beforePt ?? (p.style?.heading ? 12 : 0));
+}
+
+function spacingAfterTwips(p: DocxParagraphBlock): number {
+  const spc = effectiveParagraph(p).spacing;
+  return ptToTwips(spc?.afterPt ?? (p.style?.heading ? 4 : 8));
 }
 
 function breakParagraphLines(
@@ -229,18 +251,22 @@ function breakParagraphLines(
   colWidthTwips: number,
   model: DocxModel,
   measurer: TextMeasurer,
+  marker?: string,
   pageNum?: number,
   totalPages?: number,
 ): CachedParaEntry {
-  const leftInd = p.style?.ruler?.leftIndentTwips ?? (p.style?.list ? 720 * (p.style.list.level + 1) : 0);
-  const rightInd = p.style?.ruler?.rightIndentTwips ?? 0;
-  const firstDelta = p.style?.ruler?.hangingTwips
-    ? -p.style.ruler.hangingTwips
-    : (p.style?.ruler?.firstLineTwips ?? 0);
+  const eff = effectiveParagraph(p);
+  const ruler = eff.ruler;
+  const list = p.style?.list;
+  const leftInd = ruler?.leftIndentTwips ?? (list ? 720 * (list.level + 1) : 0);
+  const rightInd = ruler?.rightIndentTwips ?? 0;
+  const firstDelta = ruler?.hangingTwips
+    ? -ruler.hangingTwips
+    : (ruler?.firstLineTwips ?? (list && marker ? -360 : 0));
 
   const baseAvail = Math.max(360, colWidthTwips - leftInd - rightInd);
   const firstLineAvail = Math.max(360, baseAvail - firstDelta);
-  const align = p.style?.align ?? 'left';
+  const align = eff.align;
 
   const slices = p.runs.map((r) => resolveRunSlice(r, p, model, pageNum, totalPages));
   if (slices.length === 0 || slices.every((s) => s.text.length === 0)) {
@@ -248,8 +274,8 @@ function breakParagraphLines(
     const defPt = headingFontSizePt(p.style?.heading, model.defaultFontSizePt ?? 11);
     return {
       signature: '',
-      beforeTwips: ptToTwips(p.style?.spacing?.beforePt ?? (p.style?.heading ? 12 : 0)),
-      afterTwips: ptToTwips(p.style?.spacing?.afterPt ?? (p.style?.heading ? 4 : 8)),
+      beforeTwips: spacingBeforeTwips(p),
+      afterTwips: spacingAfterTwips(p),
       lines: [
         {
           lineIndex: 0,
@@ -272,6 +298,17 @@ function breakParagraphLines(
     isTab: boolean;
   }
   const tokens: Token[] = [];
+  if (marker) {
+    const markerSlice: DocxRunSlice = { ...slices[0]!, text: marker };
+    tokens.push({
+      text: marker,
+      slice: markerSlice,
+      widthTwips: measurer.measureTwips(marker, markerSlice.fontFamily, markerSlice.fontSizePt, markerSlice.bold, markerSlice.italic),
+      isSpace: false,
+      isTab: false,
+    });
+    tokens.push({ text: '\t', slice: markerSlice, widthTwips: 0, isSpace: false, isTab: true });
+  }
   for (const s of slices) {
     const parts = s.text.split(/(\t| +)/g).filter((part) => part.length > 0);
     for (const part of parts) {
@@ -284,7 +321,7 @@ function breakParagraphLines(
     }
   }
 
-  const tabs = p.style?.ruler?.tabs ?? [];
+  const tabs = ruler?.tabs ?? [];
   const lines: MeasuredLine[] = [];
   let currentRuns: DocxRunSlice[] = [];
   let lineWidth = 0;
@@ -308,16 +345,22 @@ function breakParagraphLines(
     maxLineH = 0;
   };
 
+  const sameRunStyle = (a: DocxRunSlice, b: DocxRunSlice): boolean =>
+    a.fontFamily === b.fontFamily &&
+    a.fontSizePt === b.fontSizePt &&
+    a.color === b.color &&
+    a.bold === b.bold &&
+    a.italic === b.italic &&
+    a.underline === b.underline &&
+    a.strike === b.strike &&
+    a.highlight === b.highlight &&
+    a.shading === b.shading &&
+    a.superscript === b.superscript &&
+    a.subscript === b.subscript;
+
   const appendSliceText = (s: DocxRunSlice, text: string) => {
     const last = currentRuns[currentRuns.length - 1];
-    if (
-      last &&
-      last.fontFamily === s.fontFamily &&
-      last.fontSizePt === s.fontSizePt &&
-      last.color === s.color &&
-      last.bold === s.bold &&
-      last.italic === s.italic
-    ) {
+    if (last && !last.tabTwips && sameRunStyle(last, s)) {
       last.text += text;
     } else {
       currentRuns.push({ ...s, text });
@@ -329,13 +372,14 @@ function breakParagraphLines(
     const tokH = resolveLineHeightTwips(p, tok.slice.fontFamily, tok.slice.fontSizePt);
 
     if (tok.isTab) {
-      const absX = (lineIdx === 0 ? leftInd + firstDelta : leftInd) + lineWidth;
+      const lineIndent = lineIdx === 0 ? leftInd + firstDelta : leftInd;
+      const absX = lineIndent + lineWidth;
       const nextTab = tabs.find((t) => t.positionTwips > absX);
       const targetAbs = nextTab ? nextTab.positionTwips : Math.ceil((absX + 1) / 720) * 720;
       const advance = Math.max(120, targetAbs - absX);
       lineWidth += advance;
       maxLineH = Math.max(maxLineH, tokH);
-      appendSliceText(tok.slice, ' ');
+      currentRuns.push({ ...tok.slice, text: '', tabTwips: advance });
       continue;
     }
 
@@ -384,14 +428,14 @@ function breakParagraphLines(
 
   return {
     signature: '',
-    beforeTwips: ptToTwips(p.style?.spacing?.beforePt ?? (p.style?.heading ? 12 : 0)),
-    afterTwips: ptToTwips(p.style?.spacing?.afterPt ?? (p.style?.heading ? 4 : 8)),
+    beforeTwips: spacingBeforeTwips(p),
+    afterTwips: spacingAfterTwips(p),
     lines,
   };
 }
 
-function paragraphSignature(p: DocxParagraphBlock, colWidthTwips: number, model: DocxModel): string {
-  return JSON.stringify([colWidthTwips, model.defaultFont, model.defaultFontSizePt, p.style, p.runs]);
+function paragraphSignature(p: DocxParagraphBlock, colWidthTwips: number, model: DocxModel, marker = ''): string {
+  return JSON.stringify([colWidthTwips, model.defaultFont, model.defaultFontSizePt, p.style, p.runs, marker]);
 }
 
 function effectivePageMargins(margins: DocxMargins, pageNumber: number): { left: number; right: number; top: number; bottom: number } {
@@ -406,6 +450,18 @@ function effectivePageMargins(margins: DocxMargins, pageNumber: number): { left:
 export interface PaginateOptions {
   measurer?: TextMeasurer;
   cache?: BlockLayoutCache;
+}
+
+const BULLET_GLYPH = ['•', '◦', '▪'];
+const CELL_PAD_Y_TWIPS = 80;
+
+interface CellLayout {
+  cellIndex: number;
+  col: number;
+  span: number;
+  widthTwips: number;
+  padXTwips: number;
+  entries: CachedParaEntry[];
 }
 
 /**
@@ -547,14 +603,19 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
   const colLeftTwips = (pg: ActivePage): number =>
     pg.effMargins.left + pg.colIndex * (pg.colWidthTwips + pg.colSpaceTwips);
 
-  const measureParaCached = (p: DocxParagraphBlock, colW: number): CachedParaEntry => {
-    const sig = paragraphSignature(p, colW, model);
+  const measureParaCached = (p: DocxParagraphBlock, colW: number, marker = ''): CachedParaEntry => {
+    const sig = paragraphSignature(p, colW, model, marker);
     const hit = cache.get(p.id, sig);
     if (hit) return hit;
-    const computed = breakParagraphLines(p, colW, model, measurer);
+    const computed = breakParagraphLines(p, colW, model, measurer, marker);
     computed.signature = sig;
     cache.set(p.id, computed);
     return computed;
+  };
+
+  const listCounters: number[] = [];
+  const resetLists = () => {
+    listCounters.length = 0;
   };
 
   for (const chunk of chunks) {
@@ -572,17 +633,32 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
       const pg = active!;
 
       if (block.kind === 'paragraph') {
+        if (!block.style?.list) resetLists();
         if (block.style?.pageBreakBefore && !pg.isTopOfColumn) {
           active = advanceColumnOrPage(chunk.sectionIndex, chunk.spec);
         }
 
-        const entry = measureParaCached(block, active!.colWidthTwips);
+        let marker: string | undefined;
+        const list = block.style?.list;
+        if (list) {
+          if (list.kind === 'bullet') {
+            marker = BULLET_GLYPH[Math.min(list.level, BULLET_GLYPH.length - 1)]!;
+          } else {
+            const level = Math.max(0, Math.min(8, list.level));
+            listCounters[level] = (listCounters[level] ?? 0) + 1;
+            for (let deeper = level + 1; deeper < listCounters.length; deeper += 1) listCounters[deeper] = 0;
+            marker = `${listCounters[level]}.`;
+          }
+        }
+
+        const eff = effectiveParagraph(block);
+        const entry = measureParaCached(block, active!.colWidthTwips, marker ?? '');
         const totalParaH = entry.lines.reduce((acc, l) => acc + l.heightTwips, 0);
         const spacingGap = active!.isTopOfColumn ? 0 : Math.max(active!.prevAfterTwips, entry.beforeTwips);
 
         // `keepNext` (e.g. Heading): ensure heading + at least first line of next paragraph fit
         let keepNextExtra = 0;
-        if (block.style?.keepNext) {
+        if (eff.keepNext) {
           const nextBlock = chunk.blocks[bIdx + 1];
           if (nextBlock?.kind === 'paragraph') {
             const nextEntry = measureParaCached(nextBlock, active!.colWidthTwips);
@@ -592,7 +668,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
         }
 
         // `keepLines` or `keepNext`: move whole paragraph if it doesn't fit together
-        const mustKeepWhole = Boolean(block.style?.keepLines || block.style?.keepNext);
+        const mustKeepWhole = Boolean(eff.keepLines || eff.keepNext);
         if (
           mustKeepWhole &&
           !active!.isTopOfColumn &&
@@ -677,6 +753,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
               widthPx: twipsToPx(Math.max(0, curPg.colWidthTwips - line.indentTwips)),
               heightPx: twipsToPx(line.heightTwips),
               align: line.align,
+              lastInBlock: lineCursor + k === lines.length - 1,
               runs: line.runs,
             });
             curPg.cursorYTwips += line.heightTwips;
@@ -694,6 +771,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
           active = advanceColumnOrPage(chunk.sectionIndex, chunk.spec);
         }
       } else if (block.kind === 'image') {
+        resetLists();
         const img = block as DocxImageBlock;
         const wTwips = inToTwips(img.widthIn);
         const hTwips = inToTwips(img.heightIn);
@@ -724,66 +802,130 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
           curPg.isTopOfColumn = false;
         }
       } else if (block.kind === 'table') {
+        resetLists();
         const tbl = block as DocxTableBlock;
-        const headerRows = tbl.rows.filter((r) => r.header);
-        const rowH = (rIdx: number) => tbl.rows[rIdx]?.heightTwips ?? 390;
-        const colCount = Math.max(1, tbl.rows[0]?.cells.length ?? 1);
-        const colWidths =
+        const colCount = Math.max(
+          1,
+          tbl.colWidthsTwips?.length ?? 0,
+          ...tbl.rows.map((row) => row.cells.reduce((n, cell) => n + (cell.colSpan ?? 1), 0)),
+        );
+        const equalWidth = Math.floor(active!.colWidthTwips / colCount);
+        const colWidths: number[] =
           tbl.colWidthsTwips && tbl.colWidthsTwips.length === colCount
             ? tbl.colWidthsTwips
-            : Array.from({ length: colCount }, () => Math.floor(active!.colWidthTwips / colCount));
+            : Array.from({ length: colCount }, () => equalWidth);
+        const borderColor = tbl.borderColor ?? '#CBD5E1';
+        const borderSizePt = tbl.borderSizePt ?? 0.75;
 
-        const emitRow = (curPg: ActivePage, rowIdx: number) => {
-          const row = tbl.rows[rowIdx]!;
-          const rh = rowH(rowIdx);
+        // Per-row grid placement, measured cell paragraphs, and content-driven row heights.
+        const rowCells: CellLayout[][] = [];
+        const rowHeights: number[] = [];
+        for (let rIdx = 0; rIdx < tbl.rows.length; rIdx += 1) {
+          const row = tbl.rows[rIdx]!;
+          const cells: CellLayout[] = [];
+          let cursorCol = 0;
+          let rowH = Math.max(240, row.heightTwips ?? 0);
+          for (let cIdx = 0; cIdx < row.cells.length; cIdx += 1) {
+            const cell = row.cells[cIdx]!;
+            const span = Math.max(1, Math.min(cell.colSpan ?? 1, colCount - cursorCol));
+            let cw = 0;
+            for (let k = 0; k < span; k += 1) cw += colWidths[cursorCol + k] ?? equalWidth;
+            const padX = cell.paddingTwips ?? tbl.cellPaddingTwips ?? 108;
+            const contentW = Math.max(120, cw - padX * 2);
+            const entries: CachedParaEntry[] = [];
+            let cellH = CELL_PAD_Y_TWIPS * 2;
+            for (const cp of cell.paragraphs) {
+              const entry = measureParaCached(cp, contentW);
+              entries.push(entry);
+              cellH += entry.beforeTwips + entry.afterTwips;
+              for (const line of entry.lines) cellH += line.heightTwips;
+            }
+            if (cell.vMerge !== 'continue') rowH = Math.max(rowH, cellH);
+            cells.push({ cellIndex: cIdx, col: cursorCol, span, widthTwips: cw, padXTwips: padX, entries });
+            cursorCol += span;
+          }
+          rowCells.push(cells);
+          rowHeights.push(rowH);
+        }
+
+        /** How many rows a vertical-merge restart cell covers below its start row. */
+        const verticalSpan = (rIdx: number, cell: CellLayout): number => {
+          let rows = 1;
+          for (let next = rIdx + 1; next < tbl.rows.length; next += 1) {
+            const below = tbl.rows[next]?.cells[cell.cellIndex];
+            if (below?.vMerge === 'continue') rows += 1;
+            else break;
+          }
+          return rows;
+        };
+
+        const emitRow = (curPg: ActivePage, rIdx: number) => {
+          const cells = rowCells[rIdx]!;
           const baseX = colLeftTwips(curPg);
-          let cx = baseX;
-          for (let c = 0; c < row.cells.length; c += 1) {
-            const cell = row.cells[c]!;
-            const cw = (colWidths[c] ?? Math.floor(curPg.colWidthTwips / colCount)) * (cell.colSpan ?? 1);
+          const rowY = curPg.cursorYTwips;
+          const rowH = rowHeights[rIdx]!;
+          let colOffset = 0;
+          for (const layout of cells) {
+            const cell = tbl.rows[rIdx]!.cells[layout.cellIndex]!;
+            const cx = baseX + colOffset;
+            colOffset += layout.widthTwips;
+            const nextRowCell = tbl.rows[rIdx + 1]?.cells[layout.cellIndex];
+            const spanning = cell.vMerge === 'restart' && nextRowCell?.vMerge === 'continue';
+            const spanRows = spanning ? verticalSpan(rIdx, layout) : 1;
+            let cellH = rowH;
+            if (spanRows > 1) {
+              cellH = 0;
+              for (let k = 0; k < spanRows; k += 1) cellH += rowHeights[rIdx + k] ?? rowH;
+            }
+            if (cell.vMerge === 'continue') continue;
+
             curPg.graphics.pushRect({
               x: twipsToPx(cx),
-              y: twipsToPx(curPg.cursorYTwips),
-              w: twipsToPx(cw),
-              h: twipsToPx(rh),
+              y: twipsToPx(rowY),
+              w: twipsToPx(layout.widthTwips),
+              h: twipsToPx(cellH),
               fill: cell.fill ?? 'transparent',
-              stroke: tbl.borderColor ?? '#CBD5E1',
-              strokeWidth: tbl.borderSizePt ?? 1,
-              elementId: `${tbl.id}-r${rowIdx}-c${c}`,
+              stroke: borderColor,
+              strokeWidth: borderSizePt,
+              elementId: `${tbl.id}-r${rIdx}-c${layout.cellIndex}`,
             });
-            const cellText = cell.paragraphs.map(paragraphPlainText).join(' ');
-            if (cellText) {
-              const firstP = cell.paragraphs[0]!;
-              curPg.lines.push({
-                blockId: `${tbl.id}-r${rowIdx}-c${c}`,
-                lineIndex: 0,
-                xPx: twipsToPx(cx + 80),
-                yPx: twipsToPx(curPg.cursorYTwips + 60),
-                widthPx: twipsToPx(Math.max(60, cw - 160)),
-                heightPx: twipsToPx(rh - 120),
-                align: firstP.style?.align ?? 'left',
-                runs: firstP.runs.map((r) => resolveRunSlice(r, firstP, model)),
-              });
+
+            const blockId = `${tbl.id}-r${rIdx}-c${layout.cellIndex}`;
+            let yTwips = rowY + CELL_PAD_Y_TWIPS;
+            const contentW = Math.max(120, layout.widthTwips - layout.padXTwips * 2);
+            let cellLineIndex = 0;
+            for (const entry of layout.entries) {
+              yTwips += entry.beforeTwips;
+              for (const line of entry.lines) {
+                curPg.lines.push({
+                  blockId,
+                  lineIndex: cellLineIndex++,
+                  xPx: twipsToPx(cx + layout.padXTwips + line.indentTwips),
+                  yPx: twipsToPx(yTwips),
+                  widthPx: twipsToPx(Math.max(60, contentW - line.indentTwips)),
+                  heightPx: twipsToPx(line.heightTwips),
+                  align: line.align,
+                  lastInBlock: line.lineIndex === entry.lines.length - 1,
+                  runs: line.runs,
+                });
+                yTwips += line.heightTwips;
+              }
+              yTwips += entry.afterTwips;
             }
-            cx += cw;
           }
-          curPg.cursorYTwips += rh;
+          curPg.cursorYTwips += rowH;
           curPg.isTopOfColumn = false;
         };
 
         for (let rIdx = 0; rIdx < tbl.rows.length; rIdx += 1) {
-          const rh = rowH(rIdx);
+          const rh = rowHeights[rIdx]!;
           const gap = rIdx === 0 && !active!.isTopOfColumn ? active!.prevAfterTwips : 0;
           if (!active!.isTopOfColumn && active!.cursorYTwips + gap + rh > active!.maxYTwips) {
             active = advanceColumnOrPage(chunk.sectionIndex, chunk.spec);
             // Repeat <w:tblHeader/> rows on continuation page
-            for (let hIdx = 0; hIdx < tbl.rows.length; hIdx += 1) {
-              if (tbl.rows[hIdx]!.header && hIdx < rIdx) {
-                emitRow(active, hIdx);
-              }
+            for (let hIdx = 0; hIdx < rIdx; hIdx += 1) {
+              if (tbl.rows[hIdx]!.header) emitRow(active, hIdx);
             }
-            // Also include headerRows check if none emitted above
-            void headerRows;
           } else if (rIdx === 0) {
             active!.cursorYTwips += gap;
           }
@@ -815,7 +957,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
     if (hdrParas) {
       let hy = page.margins.headerTwips ?? 720;
       for (const hp of hdrParas) {
-        const entry = breakParagraphLines(hp, contentW, model, measurer, page.pageNumber, totalPages);
+        const entry = breakParagraphLines(hp, contentW, model, measurer, undefined, page.pageNumber, totalPages);
         for (const l of entry.lines) {
           page.lines.push({
             blockId: `hdr-p${page.pageNumber}-${hp.id}`,
@@ -825,6 +967,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
             widthPx: twipsToPx(contentW - l.indentTwips),
             heightPx: twipsToPx(l.heightTwips),
             align: l.align,
+            lastInBlock: l.lineIndex === entry.lines.length - 1,
             runs: l.runs,
           });
           hy += l.heightTwips;
@@ -835,7 +978,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
     if (ftrParas) {
       let fy = page.heightTwips - (page.margins.footerTwips ?? 720) - 240;
       for (const fp of ftrParas) {
-        const entry = breakParagraphLines(fp, contentW, model, measurer, page.pageNumber, totalPages);
+        const entry = breakParagraphLines(fp, contentW, model, measurer, undefined, page.pageNumber, totalPages);
         for (const l of entry.lines) {
           page.lines.push({
             blockId: `ftr-p${page.pageNumber}-${fp.id}`,
@@ -845,6 +988,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
             widthPx: twipsToPx(contentW - l.indentTwips),
             heightPx: twipsToPx(l.heightTwips),
             align: l.align,
+            lastInBlock: l.lineIndex === entry.lines.length - 1,
             runs: l.runs,
           });
           fy += l.heightTwips;

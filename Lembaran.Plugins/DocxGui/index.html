@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lembaran — DOCX Viewer &amp; Minimal Editor</title>
+    <link rel="stylesheet" href="./plugin.css" />
+  </head>
+  <body>
+    <div class="dg-app">
+      <header class="dg-bar">
+        <span id="dg-name" class="dg-name">document.docx</span>
+        <div class="dg-seg" role="group" aria-label="View mode">
+          <button id="dg-mode-read" type="button" class="dg-btn is-active">Reader</button>
+          <button id="dg-mode-edit" type="button" class="dg-btn">Edit</button>
+        </div>
+        <div id="dg-edit-tools" class="dg-tools" hidden>
+          <span class="dg-sep"></span>
+          <button type="button" class="dg-btn" data-align="left" title="Align left">L</button>
+          <button type="button" class="dg-btn" data-align="center" title="Align center">C</button>
+          <button type="button" class="dg-btn" data-align="right" title="Align right">R</button>
+          <button type="button" class="dg-btn" data-align="both" title="Justify">J</button>
+          <span class="dg-sep"></span>
+          <label class="dg-btn dg-file-btn" title="Insert picture (PNG/JPEG)">
+            + Picture
+            <input id="dg-add-img" type="file" accept="image/png,image/jpeg" hidden />
+          </label>
+          <select id="dg-asset-pick" class="dg-select" hidden aria-label="Insert review figure">
+            <option value="">+ Review figure…</option>
+          </select>
+          <div id="dg-img-tools" class="dg-img-tools" hidden>
+            <button type="button" class="dg-btn" data-size="0.25">25%</button>
+            <button type="button" class="dg-btn" data-size="0.5">50%</button>
+            <button type="button" class="dg-btn" data-size="0.75">75%</button>
+            <button type="button" class="dg-btn" data-size="1">100%</button>
+            <input id="dg-img-width" type="range" min="120" max="620" value="480" title="Resize picture width" />
+            <button id="dg-img-remove" type="button" class="dg-btn is-danger" title="Remove selected picture">Remove</button>
+          </div>
+          <span class="dg-sep"></span>
+          <button id="dg-save" type="button" class="dg-btn is-primary">Save</button>
+        </div>
+        <span class="dg-spacer"></span>
+        <span id="dg-status" class="dg-status" aria-live="polite"></span>
+        <button id="dg-page-prev" type="button" class="dg-btn" aria-label="Previous page" disabled>‹</button>
+        <span id="dg-page-val" class="dg-zoom" aria-live="polite">0 / 0</span>
+        <button id="dg-page-next" type="button" class="dg-btn" aria-label="Next page" disabled>›</button>
+        <span class="dg-sep"></span>
+        <button id="dg-zoom-out" type="button" class="dg-btn" aria-label="Zoom out">−</button>
+        <span id="dg-zoom-val" class="dg-zoom">100%</span>
+        <button id="dg-zoom-in" type="button" class="dg-btn" aria-label="Zoom in">+</button>
+      </header>
+      <main id="dg-stage" class="dg-stage">
+        <article id="dg-page" class="dg-page">
+          <p class="dg-empty">Waiting for document…</p>
+        </article>
+      </main>
+    </div>
+    <script type="module" src="./plugin.js"></script>
+  </body>
+</html>

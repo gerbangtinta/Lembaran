@@ -18,7 +18,7 @@ document looks like on screen is the format's, including its toolbar.
 | `Lembaran.UI` | `@lembaran/ui` | reusable GUI: theme tokens, `ThemeProvider`, `useIsDesktop` / `useIsMobile` / `useIsFullscreen`; the general components in `src/components/` — `rail/` (`SidePanel`, `PanelItem`, `RailThumb`), `surface/` (`Surface`), `header/` (`Toolbar` + controls), `footer/` (`StatusBar` + items), `properties/` (`PropertiesPanel`) — and **the reader frames**: `shell/desktop/ReaderShell` and `shell/mobile/PhoneShell` (+ `mobile/phone.css`), sharing only `shell/Stage` | know what a document is, or draw one |
 | `Lembaran.PdfKit` | `@lembaran/pdfkit` | shared PDF pieces that are not a reader: the compression engine and the one `CompressDialog` (the reader's Compress button and the hub's Compress tool render the same component, classes and CSS) | import a reader, draw reader chrome, or handle another format |
 | `Lembaran.Pdf` | `@lembaran/pdf` | pdf.js adapter, page canvas + text layer, search, zoom; its Compress dialog is the shared `@lembaran/pdfkit/ui` one | import another reader, touch IndexedDB directly |
-| `Lembaran.Docs` | `@lembaran/docs` | docx-preview layout, page navigation, find with highlights | " |
+| `Lembaran.Docs` | `@lembaran/docs` | in-repo Word-compatible DOCX engine (styles, layout, tables, pictures, surgical save), Word-like pages + ruler + outline + edit ribbon + table builder + picture controls, find, own phone shell | " |
 | `Lembaran.Pptx` | `@lembaran/pptx` | BetterOffice PPTX adapter, slide canvas, thumbnail rail | " |
 | `Lembaran.Excel` | `@lembaran/excel` | BetterOffice XLSX adapter, sheet tabs, viewport | " |
 | `Lembaran.Csv` | `@lembaran/csv` | papaparse + virtualized grid | " |
@@ -104,8 +104,8 @@ export interface ReaderInstance {
 }
 ```
 
-The contract is the seam that makes an engine swappable: `docx-preview` could replace BetterOffice in
-`Lembaran.Docs/src/logic/` without the shell noticing.
+The contract is the seam that makes an engine swappable: the Word reader's `ReaderAdapter` stayed put
+when `docx-preview` was replaced by the in-repo `Lembaran.Docs/src/engine/` in `0.1.4-alpha`.
 
 ## Storage, three layers
 

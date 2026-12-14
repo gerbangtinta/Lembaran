@@ -7,7 +7,7 @@ it does not promise a capability the app does not have.
 
 | Area | Cannot do | Why |
 | --- | --- | --- |
-| All formats except PDF | edit, annotate, or save changes back | the PDF reader is the only one in edit mode so far |
+| All formats except PDF and Word | edit, annotate, or save changes back | the PDF and Word readers have edit modes; PowerPoint, Excel and CSV are read-only |
 | PDF | edit text inside the existing content stream | what is built is **cover-and-replace**: the picked run's box gets an opaque patch and the new words are written over it. The old glyphs stay in the content stream — still extractable and still found by search — and `Tj`/`TJ` surgery (which would need the run's operator and a font that covers the new characters) is not built |
 | PDF | replace text in the original font, or on a quarter-turned page in the run's direction | a replacement is drawn with an embedded standard face (Helvetica, WinAnsi only), so characters outside Latin-1 become `?`; on a page turned 90° the patch matches the run but the new words are written horizontally into the run's narrow box and wrap |
 | PDF | rotate a placed text box, picture or signature | the frame moves and resizes; there is no rotate handle, so a sideways placement is only possible by baking the page turned |
@@ -39,8 +39,16 @@ it does not promise a capability the app does not have.
 | PDF | undo a save | the record is cleared once the baked bytes are written, and the saved file becomes the new baseline |
 | PDF (phone) | place text, images or ink | the tools are on the desk first; the phone shell still reads, searches and highlights |
 | All formats | print except via the browser's own print dialog | no print pipeline is built |
-| DOCX | split a page at the height the source document intended (a page only breaks where the file says so, or where docx-preview reflows a long page) | docx-preview breaks on explicit and recorded page breaks, not on measured page height |
-| DOCX | find a phrase that spans two formatting runs (e.g. "ban**ana**") | search runs per text node; formatting splits the node |
+| DOCX | render footnotes/endnotes, comments, tracked changes, text boxes, shapes or SmartArt | the parser keeps paragraphs, runs, tables, pictures, headers/footers and sections; those constructs are not modelled and are dropped from `word/document.xml` when the file is saved |
+| DOCX | flow text around an anchored picture | anchored pictures are placed at their X/Y over the page but text keeps the full column width (no wrap rectangle) |
+| DOCX | split a single table row across pages, or carry a vertical merge across a page break | a row moves whole to the next page; a row taller than the text region overflows the page |
+| DOCX | pictures inside headers/footers or table cells, tables inside headers/footers, EMF/WMF/SVG pictures | layout paints body pictures only; unsupported image formats are skipped silently |
+| DOCX | edit more than the first paragraph of a table cell | cell text and formatting act on the cell's first paragraph; extra paragraphs (e.g. from a merged cell) still render but cannot be edited inline |
+| DOCX | undo or redo an edit | every change is applied straight to the session model; leaving edit mode keeps the edited document in memory and the only way back is reopening the file |
+| DOCX | find a phrase that spans a line break | a hit is measured inside one laid-out line; it can span formatting runs within that line |
+| DOCX | edit, build tables or handle a OneDrive save conflict on a phone | the desktop shell carries the ribbon and save-conflict bar; the phone shell reads, zooms, navigates, finds and shows page numbers (the engine runs on the main thread for now — the worker boundary is a follow-up item) |
+| DOCX | keep unmodelled XML inside `word/document.xml` intact on save | the main part is rebuilt from the model, so markup the parser does not model is lost there; untouched parts (styles, numbering, settings, media, document properties) stay byte-identical, and `document.xml.rels`/`[Content_Types].xml` are merged rather than replaced |
+| DOCX (save) | replace an existing header/footer part in place | each save writes a fresh `headerN.xml`/`footerN.xml` part and relationship; the previous parts remain in the package (valid, slightly larger with repeated saves) |
 | DOCX | legacy `.doc`, macro documents, tracked-change review UI | engine reads OOXML only |
 | PPTX | legacy `.ppt`, animations, transitions, embedded video playback | the engine paints a static slide |
 | PPTX | speaker notes and in-deck search | the snapshot carries `notes` and the handle has `findText`; the reader shows neither yet |

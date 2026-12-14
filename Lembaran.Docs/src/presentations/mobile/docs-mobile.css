@@ -1,0 +1,34 @@
+/* Phone only. Imported by DocsMobileShell, so a desktop stylesheet never carries a phone rule. */
+
+.docs-mobile-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.docs-mobile-shell .docs-findbar {
+  flex: none;
+}
+
+.docs-mobile-shell .docs-findbar input {
+  width: auto;
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+}
+
+.docs-mobile-shell .docs-findcount {
+  min-width: 40px;
+  white-space: nowrap;
+}
+
+.docs-mobile-shell .docs-paper {
+  padding: 12px 0 32px;
+}
+
+.docs-mobile-shell .lb-panel {
+  width: auto;
+}

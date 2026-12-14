@@ -1,65 +1,51 @@
+import type { DocxDocumentLayout, DocxLineProjection } from '../../engine';
 import { findInText } from './matches';
 
-const HIT = 'docs-hit';
-const ACTIVE = 'docs-hit-active';
+/** One search hit measured in a layout line's plain text (across all its runs). */
+export interface FindHit {
+  pageIndex: number;
+  /** `${blockId}:${lineIndex}` — identifies the painted line on the page. */
+  lineKey: string;
+  start: number;
+  end: number;
+}
+
+export function findLineKey(line: Pick<DocxLineProjection, 'blockId' | 'lineIndex'>): string {
+  return `${line.blockId}:${line.lineIndex}`;
+}
+
+/** The text a line actually shows, in DOM order: tab spacers contribute no characters. */
+export function lineText(line: DocxLineProjection): string {
+  let text = '';
+  for (const run of line.runs) {
+    if (run.tabTwips !== undefined) continue;
+    text += run.text;
+  }
+  return text;
+}
 
 /**
- * Splits the text nodes the search touched and wraps each hit in a `<mark>`. Text nodes
- * are addressed directly instead of re-rendering the page: the document's own markup —
- * revisions, footnotes, table structure — must survive a search untouched.
+ * Find every case-insensitive hit across the paginated layout. Scanning the layout (not the DOM)
+ * means a phrase that spans two formatting runs inside a line is found and highlighted as one hit.
  */
-export function highlightHits(root: HTMLElement, query: string): HTMLElement[] {
-  clearHighlights(root);
+export function findLayoutHits(layout: DocxDocumentLayout, query: string, limit = 500): FindHit[] {
   if (query.length === 0) return [];
-
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) =>
-      node.nodeValue && node.nodeValue.trim().length > 0 && !isInMark(node)
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_REJECT,
-  });
-
-  const texts: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
-
-  const marks: HTMLElement[] = [];
-  for (const text of texts) {
-    const value = text.nodeValue ?? '';
-    const hits = findInText(value, query);
-    if (hits.length === 0) continue;
-
-    const fragment = document.createDocumentFragment();
-    let cursor = 0;
-    for (const hit of hits) {
-      if (hit.start > cursor) fragment.append(value.slice(cursor, hit.start));
-      const mark = document.createElement('mark');
-      mark.className = HIT;
-      mark.textContent = value.slice(hit.start, hit.end);
-      marks.push(mark);
-      fragment.append(mark);
-      cursor = hit.end;
+  const hits: FindHit[] = [];
+  for (let pageIndex = 0; pageIndex < layout.pages.length; pageIndex += 1) {
+    for (const line of layout.pages[pageIndex]!.lines) {
+      const text = lineText(line);
+      if (text.length === 0) continue;
+      for (const hit of findInText(text, query, limit - hits.length)) {
+        hits.push({ pageIndex, lineKey: findLineKey(line), start: hit.start, end: hit.end });
+        if (hits.length >= limit) return hits;
+      }
     }
-    if (cursor < value.length) fragment.append(value.slice(cursor));
-    text.replaceWith(fragment);
   }
-
-  return marks;
+  return hits;
 }
 
-export function clearHighlights(root: HTMLElement): void {
-  for (const mark of root.querySelectorAll(`mark.${HIT}, mark.${ACTIVE}`)) {
-    mark.replaceWith(mark.textContent ?? '');
-  }
-  root.normalize();
-}
-
-/** Marks one hit as current and brings it into view without jumping the whole page. */
-export function activateHit(marks: HTMLElement[], index: number): void {
-  marks.forEach((mark, at) => mark.classList.toggle(ACTIVE, at === index));
-  marks[index]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-function isInMark(node: Node): boolean {
-  const parent = node.parentElement;
-  return parent !== null && parent.tagName === 'MARK';
+export interface LineMark {
+  hitIndex: number;
+  start: number;
+  end: number;
 }

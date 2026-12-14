@@ -1,18 +1,44 @@
-﻿import { useEffect, type RefObject } from 'react';
+import { useEffect, useMemo, type RefObject } from 'react';
 import { currentPage } from '../../../feature/paginate';
+import type { FindHit } from '../../../feature/find';
+import {
+  buildTargetMap,
+  findPageForTarget,
+  targetKey,
+  type DocxImages,
+  type DocsTarget,
+  type RulerMetrics,
+} from '../../../feature/render';
+import type { DocxDocumentLayout, DocxModel } from '../../../engine';
+import { DocsPage, type EditState } from './DocsPage';
+import { DocsRuler } from './DocsRuler';
 
 export interface DocsViewportProps {
-  paperRef: RefObject<HTMLDivElement | null>;
+  layout: DocxDocumentLayout;
+  model: DocxModel;
+  zoom: number;
+  editMode: boolean;
+  images: DocxImages;
+  selection: DocsTarget | null;
+  editing: EditState | null;
+  ruler: RulerMetrics | null;
+  findHits: FindHit[];
+  activeHit: number;
   /** the scrolling element the shell's Stage renders */
   viewportRef: RefObject<HTMLDivElement | null>;
-  zoom: number;
-  /** changes once the document is laid out, which is when the scroll position must be re-read */
-  pages: number;
+  paperRef: RefObject<HTMLDivElement | null>;
   onPage(page: number): void;
+  onSelect(target: DocsTarget | null): void;
+  onStartEdit(target: DocsTarget): void;
+  onCommitEdit(value: string): void;
+  onCancelEdit(): void;
+  onChangeEdit(value: string): void;
 }
 
-/** The rendered pages live in `paperRef`: docx-preview owns that subtree, React does not. */
-export function DocsViewport({ paperRef, viewportRef, zoom, pages, onPage }: DocsViewportProps) {
+/** The document sheets: each page is a DOD-painted canvas with a locked, selectable DOM text layer. */
+export function DocsViewport(props: DocsViewportProps) {
+  const { viewportRef, layout, model, zoom, editMode, images, selection, editing, findHits, activeHit, onPage } = props;
+
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
@@ -33,7 +59,41 @@ export function DocsViewport({ paperRef, viewportRef, zoom, pages, onPage }: Doc
       viewport.removeEventListener('scroll', onScroll);
       if (frame !== 0) cancelAnimationFrame(frame);
     };
-  }, [onPage, pages, viewportRef]);
+  }, [onPage, layout.totalPages, viewportRef]);
 
-  return <div className="docs-paper" ref={paperRef} style={{ zoom }} />;
+  // `layout` is a fresh object after every re-pagination, so derived lookups refresh with edits.
+  const targetMap = useMemo(() => buildTargetMap(model), [model, layout]);
+  const selectionKey = targetKey(selection);
+  const editorPage = editing ? findPageForTarget(layout, editing.target) : -1;
+
+  return (
+    <div className="docs-viewport">
+      <div className="docs-paper" ref={props.paperRef} style={{ zoom }}>
+        {props.ruler && <DocsRuler metrics={props.ruler} />}
+        {layout.pages.map((page, index) => (
+          <DocsPage
+            key={index}
+            page={page}
+            pageIndex={index}
+            model={model}
+            zoom={zoom}
+            editMode={editMode}
+            images={images}
+            selection={selection}
+            selectionKey={selectionKey}
+            targetMap={targetMap}
+            editing={editing}
+            showEditor={editorPage === index}
+            findHits={findHits}
+            activeHit={activeHit}
+            onSelect={props.onSelect}
+            onStartEdit={props.onStartEdit}
+            onCommitEdit={props.onCommitEdit}
+            onCancelEdit={props.onCancelEdit}
+            onChangeEdit={props.onChangeEdit}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }

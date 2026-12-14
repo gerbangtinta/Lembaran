@@ -17,32 +17,67 @@ export interface DocsToolbarProps {
   busy: boolean;
   fullscreen: FullscreenState;
   findOpen: boolean;
+  editMode: boolean;
+  dirty: boolean;
+  saving: boolean;
+  outlineOpen: boolean;
   onOpen(): void;
   onZoomIn(): void;
   onZoomOut(): void;
   onFit(): void;
   onPage(delta: 1 | -1): void;
   onFind(open: boolean): void;
+  onToggleEdit(): void;
+  onSave(): void;
+  onSaveCopy(): void;
+  onToggleOutline(): void;
 }
 
 export function DocsToolbar(props: DocsToolbarProps) {
-  const { zoom, page, pages, busy, fullscreen, findOpen } = props;
+  const { zoom, page, pages, busy, fullscreen, findOpen, editMode, dirty, saving, outlineOpen } = props;
 
   return (
     <Toolbar label="Word controls">
-      <ToolButton outline label="Open a Word document" onClick={props.onOpen}>
+      <ToolButton outline label="Open a Word document" onClick={props.onOpen} disabled={busy}>
         Open
+      </ToolButton>
+
+      <ToolbarGroup>
+        <ToolButton
+          outline
+          label={dirty ? 'Save document, unsaved changes' : 'Save document'}
+          title="Save over the opened file (Ctrl+S)"
+          onClick={props.onSave}
+          disabled={busy || saving}
+        >
+          {dirty ? 'Save •' : 'Save'}
+        </ToolButton>
+        <ToolButton
+          label="Save a copy"
+          title="Save a copy to another file"
+          onClick={props.onSaveCopy}
+          disabled={busy || saving}
+        >
+          Save copy
+        </ToolButton>
+      </ToolbarGroup>
+
+      <ToolButton
+        outline
+        label={editMode ? 'Switch to read mode' : 'Edit document'}
+        title={editMode ? 'Back to read mode' : 'Edit: formatting, tables, pictures'}
+        pressed={editMode}
+        onClick={props.onToggleEdit}
+        disabled={busy}
+      >
+        {editMode ? 'Editing' : 'Edit'}
       </ToolButton>
 
       <ToolbarGroup>
         <ToolButton label="Zoom out" title="Zoom out (−)" onClick={props.onZoomOut} disabled={busy}>
           −
         </ToolButton>
-        <ToolReadout
-          label={`Zoom ${zoomLabel(zoom)}, fit width`}
-          title="Fit width (0)"
-          onClick={props.onFit}
-        >
+        <ToolReadout label={`Zoom ${zoomLabel(zoom)}, fit width`} title="Fit width (0)" onClick={props.onFit}>
           {zoomLabel(zoom)}
         </ToolReadout>
         <ToolButton label="Zoom in" title="Zoom in (+)" onClick={props.onZoomIn} disabled={busy}>
@@ -71,6 +106,16 @@ export function DocsToolbar(props: DocsToolbarProps) {
           ›
         </ToolButton>
       </ToolbarGroup>
+
+      <ToolButton
+        label="Headings outline"
+        title="Headings outline"
+        pressed={outlineOpen}
+        onClick={props.onToggleOutline}
+        disabled={busy}
+      >
+        Outline
+      </ToolButton>
 
       <ToolbarSpacer />
       <ToolButton

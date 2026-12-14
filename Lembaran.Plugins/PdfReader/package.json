@@ -1,5 +1,5 @@
 {
-  "name": "@cendekia/plugin-pdf",
+  "name": "@lembaran/plugin-pdf-reader",
   "version": "0.1.0-alpha",
   "private": true,
   "license": "GPL-3.0-only",
@@ -11,12 +11,9 @@
   "dependencies": {
     "@lembaran/framework": "*",
     "@lembaran/pdf": "*",
-    "@lembaran/ui": "*",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "pdfjs-dist": "*"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "*",
     "vite": "*"
   }
 }

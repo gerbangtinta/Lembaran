@@ -16,8 +16,7 @@
     "@lembaran/framework": "*",
     "@lembaran/graphics": "*",
     "@lembaran/ooxml": "*",
-    "@lembaran/ui": "*",
-    "docx-preview": "^0.4.1"
+    "@lembaran/ui": "*"
   },
   "scripts": {
     "dev": "vite --config ../vite.dev.config.ts",

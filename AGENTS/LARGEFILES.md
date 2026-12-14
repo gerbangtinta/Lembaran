@@ -9,5 +9,6 @@ deleted by hand.
 | --- | --- | --- |
 | `Lembaran.App/src/presentations/hub.css` | 1871 | — |
 | `Lembaran.Pdf/src/presentations/pdf.css` | 1681 | — |
+| `Lembaran.Docs/src/engine/layout.ts` | 1001 | — |
 
 Threshold: 1000 lines.

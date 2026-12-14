@@ -34,6 +34,12 @@ Measured 2026-11-24 from `npm run build`: hub **99.7 kB gzip** (budget 120), PDF
 **120.1 kB gzip (117.5 JS + 2.6 CSS) + 2.91 MB gzip WASM**, in **8 s** for the whole site
 (19 MB in `dist/`).
 
+Measured 2026-12-15 from `npm run build` (whole site **11.2 s** warm, 18.5 s cold): Word reader **474.1 KB raw /
+148.5 KB gzip** JS + **23.1 KB / 4.5 KB gzip** CSS — `docx-preview` is removed and the in-repo
+DOCX engine + Word-like GUI (ribbon, ruler, outline, editor) replace it; net **+4.1 KB gzip** over
+the 148.8 KB gzip reader (CSS grew from a 1.4 KB file to 23.1 KB raw). OneDrive's MSAL stays its own
+lazy **316.97 KB / 81.44 KB gzip** chunk.
+
 A new reader is added by creating `Lembaran.<Format>` with a `lembaran` block in its package.json
 (`id`, `slug`, `name`, `blurb`, `extensions`, `mimeTypes`). The build and the hub's registry both pick it
 up from there — nothing else to register.
@@ -72,7 +78,7 @@ Starting a plain `vite` inside one project serves only that folder, and the hub'
 | `Lembaran.Ooxml` | `@lembaran/ooxml` | shared zero-dep direct binary OPC/ZIP surgical patcher (`OpcPackage`, verbatim untouched-media copy, `deflate-raw` with `STORE` fallback, OOXML unit/`<a:srcRect>` helpers; **19.4 kB raw / 5.5 kB gzip**) |
 | `Lembaran.Pdf` | `@lembaran/pdf` | the reader: `feature/{open,paginate,zoom,search,annotate,fullscreen,shortcuts}`, `storage/annotations.ts`, `presentations/{layout/viewport,ui,component,mobile}`; Compress and its dialog come from `@lembaran/pdfkit` |
 | `Lembaran.Csv` | `@lembaran/csv` | the reader: `feature/{open,grid}`, `presentations/{layout/viewport,ui,mobile}` |
-| `Lembaran.Docs` | `@lembaran/docs` | the reader (`feature/{open,render,zoom,paginate,find}`, `presentations/{layout/viewport,ui,mobile}`) + headless Word-compatible DOCX engine (`src/engine/`: model, parser, binary-patching serializer, `DocxEngineSession`, DOD/DOM projection) |
+| `Lembaran.Docs` | `@lembaran/docs` | the Word reader on the in-repo engine: `feature/{open,render,edit,save,zoom,paginate,find}`, `presentations/{layout/viewport,ui,component,mobile}` (DOD canvas pages + locked DOM lines, ruler, headings outline, edit ribbon, own phone shell) + Word-compatible DOCX engine (`src/engine/`: model, style-chain/numbering parser, integer-twip layout/pagination, binary-patching serializer, `DocxEngineSession` with formatting/table/image ops, DOD/DOM projection). No third-party renderer |
 | `Lembaran.Pptx` | `@lembaran/pptx` | the reader (`feature/{open,deck,view,writer}`, `presentations/{layout/viewport,component,ui,mobile}`) + headless PowerPoint+Excel engine (`src/engine/`: model, formula/embedded-xlsx engine, parser, binary-patching serializer, `PptxEngineSession`, DOD/DOM projection) |
 | `Lembaran.Excel` | `@lembaran/excel` | the reader: `feature/{open,workbook,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
 
@@ -128,7 +134,8 @@ is never touched.
 | `@betteroffice/docx` read-only subset (not installed yet) | 10.65 MB | 4.03 MB |
 | `@betteroffice/docx` edit module - **never fetched by a reader** | 23.85 MB | 8.23 MB |
 | `papaparse` | 20 KB | 7 KB |
-| `docx-preview` + the Word reader | 496 KB | 148.8 KB |
+| Word reader (in-repo engine + GUI, 2026-12-15) | 474.1 kB JS + 23.1 kB CSS | **148.5 kB JS + 4.5 kB CSS** |
+| `@azure/msal-browser` lazy chunk (OneDrive only) | 316.97 kB | 81.44 kB |
 | `@betteroffice/pptx` + the PowerPoint reader | 391.6 KB + 163.2 KB worker + 6.15 MB WASM | 117.4 KB + 43.7 KB + 2.34 MB |
 | `@betteroffice/xlsx` + the Excel reader | 385.9 KB + 10.8 KB CSS + 7.58 MB WASM | 117.5 KB + 2.6 KB + 2.91 MB |
 | Substitute fonts (16 faces, `public/fonts`) | 8.2 MB | 4.1 MB |
@@ -156,16 +163,20 @@ Where it plugs in:
   `public/fonts` again and fails if a face or `dist/fonts` is missing.
 - `Lembaran.UI/src/theme/fonts.css` declares 24 `@font-face` rules that name the **document** family
   (`font-family: Calibri`) and point at `/fonts/*.ttf`. A `local("Calibri")` source comes first: a
-  machine that owns the real font uses it, and only then the substitute downloads. This is what makes
-  docx-preview's inline `font-family: Calibri` and a canvas `ctx.font = '16px Arial'` resolve at all.
+  machine that owns the real font uses it, and only then the substitute downloads. This is what lets
+  the Word reader's DOM line spans (`font-family: Calibri`) and its canvas measurer
+  (`ctx.font = '11pt "Calibri"'`) resolve to the same face. The Docs Vite config carries a
+  `fontsAtSiteRoot()` plugin because `base: '/docs/'` makes Vite rebase those shared CSS URLs to
+  `/docs/fonts/*`, where nothing is served; `dist/fonts` lives at the site root.
 - `Lembaran.UI/src/theme/standardFonts.ts` exposes `loadStandardFonts()`, which asks
-  `document.fonts.load()` for the 24 specs. The Word reader awaits it before `renderAsync`, because
-  docx-preview paginates by measuring text: measuring before the substitute exists bakes the wrong page
-  breaks in. The Excel grid repaints once when the faces are ready. It never rejects — a missing face
-  must degrade to the browser fallback, not fail a document. It warms all six families because a `.docx`
-  does not say which ones it will use until it is laid out; a face whose `local()` matches an installed
-  original costs nothing, so the worst case (**4.1 MB gzip**) only happens on a machine that owns none of
-  the four Microsoft families, and only once per browser cache.
+  `document.fonts.load()` for the 24 specs. The Word reader awaits it before opening/paginating the
+  engine session, because the engine's `createCanvasTextMeasurer()` breaks lines with the loaded faces:
+  measuring before the substitute exists bakes the wrong page breaks in. The Excel grid repaints once
+  when the faces are ready. It never rejects — a missing face must degrade to the browser fallback,
+  not fail a document. It warms all six families because a `.docx` does not say which ones it will use
+  until it is laid out; a face whose `local()` matches an installed original costs nothing, so the worst
+  case (**4.1 MB gzip**) only happens on a machine that owns none of the four Microsoft families, and
+  only once per browser cache.
 - The PowerPoint engine paints in WASM and never sees CSS, so it needs bytes:
   `Lembaran.Pptx/src/feature/fonts/fonts.ts` fetches faces and `openDeck` registers them with
   `handle.registerFont(face)` under the document's family names. **Only the families the deck names
@@ -432,10 +443,24 @@ live beside it, so a read-only reader can still take notes.
   is public. `npm run licenses:check` now also requires the project's own license text in `LICENSES/`,
   and `npm run build` copies `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.md` into `dist/` as `.txt`
   files — the built site is the object code, so the license travels with it, not only beside the source.
-- **A 4 MB DOCX engine when a 20 KB one exists.** Resolved: `docx-preview` is what ships. The gate showed
-  `@betteroffice/docx` hides layout in its editing module, so a read-only reader would have carried the
-  weight of an editor. Fidelity of *pages, styles, tables and footnotes* was enough; the editor's extra
-  fidelity is not worth 4 MB until there is an editor.
+- **DOCX renders with the in-repo engine, not a third-party renderer.** `docx-preview` (Apache-2.0)
+  shipped the read-only reader in 0.1.0 but could not edit, could not flow text by measured page height
+  and pulled `jszip`. 0.1.4-alpha removes it: `DocxEngineSession.open()` → `paginate({ measurer })`
+  produces integer-twip pages with the document's own styles (`styles.xml` chain resolved into
+  `style.inherited`, never serialized), list markers, wrapped table cells, repeating headers and
+  image placements, and the reader paints each page's `PrimitiveBuffer` through
+  `createDodSurface(canvas, { preferBackend: 'canvas2d' })` with locked DOM text lines above.
+  **Canvas 2D is chosen per page on purpose**: `createDodSurface`'s WebGPU/WebGL2 tiers allocate a
+  64-layer 1024² RGBA texture array (~256 MB) per canvas, which a multi-page document of mounted
+  pages would multiply past GPU memory and the browser's ~16-context limit. The DOCX engine runs on
+  the main thread for now (parser is Worker-safe; the measurer needs font bytes in the worker, and the
+  Comlink RPC seam is still a plan item) — recorded like Excel and PowerPoint.
+- **The DOCX save patches an existing package instead of rebuilding it.** `serializeDocx` writes
+  `word/document.xml`, merged `document.xml.rels`, merged `[Content_Types].xml` and only new
+  header/footer/media parts; an opened file keeps its own `styles.xml`, `numbering.xml`, `settings.xml`
+  and untouched parts byte-for-byte (the fixture test asserts identical CRC-32 for styles, numbering
+  and `docProps/core.xml`). Header/footer references are re-registered as fresh non-colliding parts
+  each save (valid, but repeated saves add parts — a known cleanup).
 - **URLs are short (`/pdf/`) while folders keep the full name (`Lembaran.Pdf/`).** The folder is the
   identity; the URL is the address.
 - **No native shell, ever.** Web only, by instruction.
@@ -538,13 +563,30 @@ live beside it, so a read-only reader can still take notes.
 - `:nth-child` follows **DOM order**, so striping a virtualized list moves as you scroll. Derive the
   stripe class from the row index instead.
 - `text-overflow: ellipsis` needs a block container; on a `display: flex` cell it silently does nothing.
-- **docx-preview names its wrapper after `className`.** Passing `className: 'docs-page'` produces a
-  `<div class="docs-page-wrapper">`, not `docx-wrapper`, and that wrapper ships grey padding of its own.
-  Target both names, or the reader inherits an engine's idea of a page background.
-- **Render the document off-screen and attach it in one step.** docx-preview appends into the element it
-  is given, so two overlapping renders (React StrictMode remounts the effect) append twice and the reader
-  shows every page duplicated. Rendering into a detached stage and moving the children atomically, guarded
-  by a token, removes the race.
+- **Find marks must be React-rendered, never DOM-mutated.** The Word reader's lines are React-owned
+  spans; splitting their text nodes into `<mark>`s behind React's back breaks reconciliation on the
+  next edit. `feature/find/highlight.ts` scans the layout instead (`findLayoutHits`) and `DocsPage`
+  renders the marks as part of JSX — which also makes a query hit across formatting runs inside a line.
+- **The inline DOCX text editor commits the textarea's live value.** A blur that fires before React
+  re-renders still sees the previous state value; `DocsTextEditor` passes `areaRef.current.value` to
+  `onCommit(value)` so Enter/blur commits what was typed. Headless Edge does not dispatch `blur`/
+  `focusout` for `element.blur()` when the page lacks focus, so smoke tests commit via Enter.
+- **A new DOCX table takes the width of the section at its insertion point.** `createTableGrid` used
+  the final section's content width, so inserting a table on page 1 of a document with a Letter
+  landscape appendix made the columns overflow A4; `contentWidthTwipsAt(index)` fixes both new tables
+  and column add/delete (`tableContentWidth`).
+- **The trailing `<w:sectPr>` is located from the end of `<w:body>`.** A lazy regex from the first
+  `<w:sectPr` bridged a mid-body section-break paragraph to the final closing tag and parsed the
+  first section's paper size as the last section's. `parse.ts` searches backwards from the last
+  `</w:sectPr>` that ends the body.
+- **A multi-page DOD reader must not call `createDodSurface` with the default GPU path per page.**
+  Each WebGPU/WebGL2 surface creates a 64×1024² texture array (~256 MB) + a context; DOCX page
+  canvases pass `{ preferBackend: 'canvas2d' }` and still render the flat `PrimitiveBuffer` and
+  uploaded `ImageBitmap`s through `renderBufferToCanvas2D`.
+- **Reader CSS font URLs need `/fonts/*`, not `/<slug>/fonts/*`.** With `base: '/docs/'` Vite rewrote
+  the shared `@font-face` URLs in the built CSS; the Docs config's `fontsAtSiteRoot()` plugin restores
+  the site-root path. The other readers' configs do not have it yet (only visible on machines without
+  local Calibri/Arial, where the substitute fetch would 404 and fall back to the system face).
 - Reader zoom uses CSS `zoom` on the paper element, not `transform: scale`. `zoom` participates in layout,
   so the scroll height stays correct and `getBoundingClientRect` distances stay comparable between pages;
   `transform` would need the container height patched by hand.
