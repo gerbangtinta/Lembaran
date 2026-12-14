@@ -11,14 +11,17 @@ import { PrimitiveBuffer } from '@lembaran/graphics';
 import { OpcPackage, twipsToPx, type ImageCropRect } from '@lembaran/ooxml';
 import {
   DEFAULT_DOCX_MARGINS,
+  DOCX_MARGIN_PRESETS,
   paragraphPlainText,
   resolvePaperSize,
   type DocxBlock,
+  type DocxColumns,
   type DocxHeaderFooter,
   type DocxImageBlock,
   type DocxMargins,
   type DocxModel,
   type DocxOutlineItem,
+  type DocxPageBorders,
   type DocxPaperPreset,
   type DocxParagraphBlock,
   type DocxParagraphStyle,
@@ -26,7 +29,10 @@ import {
   type DocxSectionSpec,
   type DocxSectionSummary,
   type DocxTableBlock,
+  type PaperDimensionsTwips,
 } from './model';
+import { BlockLayoutCache, layoutDocument, type DocxDocumentLayout, type PaginateOptions } from './layout';
+import type { DocxMarginPreset } from './paper';
 import { parseDocx } from './parse';
 import { serializeDocx } from './serialize';
 
@@ -66,6 +72,7 @@ export interface DocxPageProjection {
 export class DocxEngineSession {
   readonly model: DocxModel;
   private readonly pkg?: OpcPackage;
+  private readonly layoutCache = new BlockLayoutCache();
   private idSeq = 1;
 
   private constructor(model: DocxModel, pkg?: OpcPackage) {
@@ -102,7 +109,7 @@ export class DocxEngineSession {
   /* ---------- Page / Section / Header / Footer ---------- */
 
   setPaperSize(
-    paper: DocxPaperPreset | { widthTwips: number; heightTwips: number },
+    paper: DocxPaperPreset | PaperDimensionsTwips,
     orientation: 'portrait' | 'landscape' = 'portrait',
   ): void {
     this.model.section.paper = paper;
@@ -114,6 +121,18 @@ export class DocxEngineSession {
       ...(this.model.section.margins ?? DEFAULT_DOCX_MARGINS),
       ...margins,
     };
+  }
+
+  setMarginPreset(preset: DocxMarginPreset): void {
+    this.model.section.margins = { ...DOCX_MARGIN_PRESETS[preset] };
+  }
+
+  setColumns(columns: DocxColumns | undefined): void {
+    this.model.section.columns = columns;
+  }
+
+  setPageBorders(borders: DocxPageBorders | undefined): void {
+    this.model.section.pageBorders = borders;
   }
 
   setPageColor(hex: string | undefined): void {
@@ -398,6 +417,14 @@ export class DocxEngineSession {
       textRuns,
       ruler: activeRuler,
     };
+  }
+
+  /** Word-aligned integer-twip pagination with incremental block-layout caching. */
+  paginate(options: PaginateOptions = {}): DocxDocumentLayout {
+    return layoutDocument(this.model, {
+      ...options,
+      cache: options.cache ?? this.layoutCache,
+    });
   }
 
   /** Surgically save to Word-compatible `.docx` bytes (untouched media copied verbatim). */

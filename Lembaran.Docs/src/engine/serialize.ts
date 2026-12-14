@@ -39,6 +39,7 @@ const REL_HEADER = 'http://schemas.openxmlformats.org/officeDocument/2006/relati
 const REL_FOOTER = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
 const REL_STYLES = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 const REL_NUMBERING = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
+const REL_SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
 
 interface RelEntry {
   id: string;
@@ -50,12 +51,13 @@ class BuildContext {
   readonly rels: RelEntry[] = [
     { id: 'rId1', type: REL_STYLES, target: 'styles.xml' },
     { id: 'rId2', type: REL_NUMBERING, target: 'numbering.xml' },
+    { id: 'rId3', type: REL_SETTINGS, target: 'settings.xml' },
   ];
   readonly mediaToWrite = new Map<string, Uint8Array>();
   readonly mediaExts = new Set<string>();
   readonly headerParts = new Map<string, string>();
   readonly footerParts = new Map<string, string>();
-  private nextRelNum = 3;
+  private nextRelNum = 4;
   private nextMediaNum = 1;
   private nextDocPrId = 1;
   private nextHeaderNum = 1;
@@ -194,6 +196,17 @@ function serializeSectionPr(section: DocxSectionSpec, ctx: BuildContext, existin
     `<w:pgMar w:top="${m.topTwips}" w:right="${m.rightTwips}" w:bottom="${m.bottomTwips}" w:left="${m.leftTwips}"` +
       ` w:header="${m.headerTwips ?? 720}" w:footer="${m.footerTwips ?? 720}" w:gutter="${m.gutterTwips ?? 0}"/>`,
   );
+  if (section.columns && section.columns.count > 1) {
+    const sep = section.columns.separator ? ' w:sep="1"' : '';
+    parts.push(`<w:cols w:num="${section.columns.count}" w:space="${section.columns.spaceTwips ?? 720}"${sep}/>`);
+  }
+  if (section.pageBorders) {
+    const col = normalizeHexColor(section.pageBorders.color, '1E3A8A');
+    const sz = Math.max(4, Math.round((section.pageBorders.sizePt ?? 1) * 8));
+    const sp = Math.round(section.pageBorders.spacePt ?? 24);
+    const edge = `w:val="single" w:sz="${sz}" w:space="${sp}" w:color="${col}"`;
+    parts.push(`<w:pgBorders w:offsetFrom="page"><w:top ${edge}/><w:left ${edge}/><w:bottom ${edge}/><w:right ${edge}/></w:pgBorders>`);
+  }
   if (section.differentFirstPage || section.headers?.firstPage || section.footers?.firstPage) {
     parts.push('<w:titlePg/>');
   }
@@ -215,6 +228,12 @@ function serializeParagraph(
   }
   if (s?.keepNext || s?.heading) {
     pPrParts.push('<w:keepNext/>');
+  }
+  if (s?.keepLines) {
+    pPrParts.push('<w:keepLines/>');
+  }
+  if (s?.widowControl === false) {
+    pPrParts.push('<w:widowControl w:val="0"/>');
   }
   if (s?.pageBreakBefore) {
     pPrParts.push('<w:pageBreakBefore/>');
@@ -266,7 +285,8 @@ function serializeParagraph(
 
   const pPr = pPrParts.length > 0 ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
   const runsXml = p.runs.map(serializeRun).join('');
-  return `<w:p>${pPr}${runsXml}</w:p>`;
+  const trailingBreak = s?.pageBreakAfter ? '<w:r><w:br w:type="page"/></w:r>' : '';
+  return `<w:p>${pPr}${runsXml}${trailingBreak}</w:p>`;
 }
 
 function serializeImage(img: DocxImageBlock, ctx: BuildContext, existingPkg?: OpcPackage): string {
@@ -461,6 +481,7 @@ export async function serializeDocx(model: DocxModel, basePackage?: OpcPackage):
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
     '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
     '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>',
+    '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
     ...[...ctx.headerParts.keys()].map(
       (p) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
     ),
@@ -473,11 +494,17 @@ export async function serializeDocx(model: DocxModel, basePackage?: OpcPackage):
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${contentDefaults}${overrides}</Types>`;
 
+  const hasMirrored = Boolean(model.section.margins?.mirrored);
+  const settingsXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<w:settings xmlns:w="${W_NS}">${hasMirrored ? '<w:mirrorMargins/>' : ''}</w:settings>`;
+
   if (!pkg.hasPart('_rels/.rels')) pkg.setText('_rels/.rels', ROOT_RELS_XML);
   pkg.setText('[Content_Types].xml', contentTypesXml);
   pkg.setText('word/document.xml', docXml);
   pkg.setText('word/styles.xml', buildStylesXml(model));
   pkg.setText('word/numbering.xml', NUMBERING_XML);
+  pkg.setText('word/settings.xml', settingsXml);
   pkg.setText('word/_rels/document.xml.rels', docRelsXml);
 
   for (const [path, xml] of ctx.headerParts) pkg.setText(path, xml);

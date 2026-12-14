@@ -8,6 +8,10 @@ Current version: `0.1.3-alpha`, named 2026-12-15 (previous: `0.1.0-alpha`, named
 
 ## 2026-12-15
 
+- **Word-aligned DOCX pagination & paper formatting (`Lembaran.Docs/src/engine/`):**
+  - Added `paper.ts` (`DOCX_PAPER_SIZES` for A3–A6, B4–B5, Letter, Legal, Tabloid, Executive, Statement, Folio, `customPaperMm`/`customPaperIn`, `DOCX_MARGIN_PRESETS` including `mirrored`, `DocxColumns`, `DocxPageBorders`) and wired `w:cols`, `w:pgBorders`, `w:mirrorMargins`, `w:keepLines`, `w:widowControl`, `<w:br w:type="page"/>`, and `<w:lastRenderedPageBreak/>` into `model.ts`, `parse.ts`, and `serialize.ts`.
+  - Added `layout.ts` (`layoutDocument`, `BlockLayoutCache`, `os2LineHeightTwips`, `createCanvasTextMeasurer`, `createFallbackTextMeasurer`): computes line breaks, ruler indents/tabs, `max(prevAfter, nextBefore)` spacing collapse, `keepNext`, `keepLines`, `widowControl`, multi-page table splitting with repeating `<w:tblHeader/>`, multi-column/multi-section breaks, and `PAGE`/`NUMPAGES` resolution in integer twips, emitting locked `DocxPageBox[]` (`PrimitiveBuffer` + `DocxLineProjection[]`).
+  - Wired `paginate()`, `setMarginPreset()`, `setColumns()`, `setPageBorders()` into `DocxEngineSession` and verified with 4 new tests in `layout.test.ts` (**14 tests** passing in `@lembaran/docs`).
 - **Large-PDF stall fixes (`Lembaran.Pdf`):**
   - `Lembaran.Pdf/src/feature/open/{usePdfDocument.ts,renderClient.ts}`: start `createPdfRenderClient` in parallel with `openPdf` instead of sequentially after it.
   - `Lembaran.Pdf/src/feature/paginate/store.ts` (+ `store.test.ts`, +1 test) & `PdfViewport.tsx`: replaced linear `pageAtOffset` with O(log N) binary search over `cachedOffsetsRef` (zero `offsetTop` DOM reads per scroll frame), and replaced eager `Promise.all(doc.getPage)` over `1..N` pages with `windowedUnmeasuredSources(pages, anchor, measured, 8)`.

@@ -6,36 +6,27 @@
  */
 
 import type { ImageCropRect } from '@lembaran/ooxml';
+import {
+  DOCX_MARGIN_PRESETS,
+  DOCX_PAPER_SIZES,
+  type DocxColumns,
+  type DocxMargins,
+  type DocxPageBorders,
+  type DocxPaperPreset,
+  type PaperDimensionsTwips,
+} from './paper';
 
-export type DocxPaperPreset = 'A4' | 'Letter' | 'Legal' | 'A3' | 'A5';
-
-export const DOCX_PAPER_SIZES: Record<DocxPaperPreset, { widthTwips: number; heightTwips: number }> = {
-  A4: { widthTwips: 11_906, heightTwips: 16_838 },
-  Letter: { widthTwips: 12_240, heightTwips: 15_840 },
-  Legal: { widthTwips: 12_240, heightTwips: 20_160 },
-  A3: { widthTwips: 16_838, heightTwips: 23_811 },
-  A5: { widthTwips: 8_391, heightTwips: 11_906 },
+export {
+  DOCX_MARGIN_PRESETS,
+  DOCX_PAPER_SIZES,
+  type DocxColumns,
+  type DocxMargins,
+  type DocxPageBorders,
+  type DocxPaperPreset,
+  type PaperDimensionsTwips,
 };
 
-export interface DocxMargins {
-  topTwips: number;
-  rightTwips: number;
-  bottomTwips: number;
-  leftTwips: number;
-  headerTwips?: number;
-  footerTwips?: number;
-  gutterTwips?: number;
-}
-
-export const DEFAULT_DOCX_MARGINS: DocxMargins = {
-  topTwips: 1_440,
-  rightTwips: 1_440,
-  bottomTwips: 1_440,
-  leftTwips: 1_440,
-  headerTwips: 720,
-  footerTwips: 720,
-  gutterTwips: 0,
-};
+export const DEFAULT_DOCX_MARGINS: DocxMargins = { ...DOCX_MARGIN_PRESETS.normal };
 
 export type DocxAlign = 'left' | 'center' | 'right' | 'justify';
 export type DocxTabAlign = 'left' | 'center' | 'right' | 'decimal';
@@ -98,7 +89,14 @@ export interface DocxParagraphStyle {
   list?: { kind: 'bullet' | 'numbered'; level: number };
   shading?: string;
   pageBreakBefore?: boolean;
+  /** Explicit `<w:br w:type="page"/>` trailing the paragraph. */
+  pageBreakAfter?: boolean;
   keepNext?: boolean;
+  keepLines?: boolean;
+  /** Word default is true unless explicitly disabled (`w:widowControl w:val="0"`). */
+  widowControl?: boolean;
+  /** Set when parsing a Word-saved `.docx` containing `<w:lastRenderedPageBreak/>`. */
+  hadWordPageBreak?: boolean;
 }
 
 export interface DocxParagraphBlock {
@@ -160,9 +158,11 @@ export interface DocxHeaderFooter {
 }
 
 export interface DocxSectionSpec {
-  paper: DocxPaperPreset | { widthTwips: number; heightTwips: number };
+  paper: DocxPaperPreset | PaperDimensionsTwips;
   orientation?: 'portrait' | 'landscape';
   margins?: DocxMargins;
+  columns?: DocxColumns;
+  pageBorders?: DocxPageBorders;
   breakType?: 'nextPage' | 'continuous' | 'evenPage' | 'oddPage';
   differentFirstPage?: boolean;
   headers?: DocxHeaderFooter;

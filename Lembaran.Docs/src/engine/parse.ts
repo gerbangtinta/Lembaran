@@ -102,10 +102,22 @@ function parseSectPr(sectXml: string): DocxSectionSpec {
   const breakType = (typeTag ? readAttr(typeTag, 'w:val') : undefined) as DocxSectionSpec['breakType'];
   const differentFirstPage = /<w:titlePg\b/.test(sectXml) || undefined;
 
+  const colsTag = sectXml.match(/<w:cols\b([^>]*)\/?>/)?.[1];
+  const colNum = colsTag ? Number(readAttr(colsTag, 'w:num')) : 1;
+  const columns =
+    colNum === 2 || colNum === 3
+      ? {
+          count: colNum as 2 | 3,
+          spaceTwips: Number(readAttr(colsTag!, 'w:space')) || 720,
+          separator: readAttr(colsTag!, 'w:sep') === '1',
+        }
+      : undefined;
+
   return {
     paper: { widthTwips: w, heightTwips: h },
     orientation,
     margins,
+    ...(columns ? { columns } : {}),
     breakType,
     differentFirstPage,
   };
@@ -156,6 +168,13 @@ function parseParagraph(pXml: string, id: string, rels: Map<string, string>): Do
     if (hm) style.heading = Number(hm[1]) as DocxHeadingLevel;
     style.styleId = styleVal as DocxParagraphStyle['styleId'];
   }
+
+  if (/<w:keepNext(?:\s|\/|>)/.test(pPr)) style.keepNext = true;
+  if (/<w:keepLines(?:\s|\/|>)/.test(pPr)) style.keepLines = true;
+  if (/<w:pageBreakBefore(?:\s|\/|>)/.test(pPr)) style.pageBreakBefore = true;
+  if (/<w:widowControl\s+w:val="0"/.test(pPr)) style.widowControl = false;
+  if (/<w:br\s+w:type="page"/.test(pXml)) style.pageBreakAfter = true;
+  if (/<w:lastRenderedPageBreak\b/.test(pXml)) style.hadWordPageBreak = true;
 
   const jcTag = pPr.match(/<w:jc\b([^>]*)\/?>/)?.[1];
   const jcVal = jcTag ? readAttr(jcTag, 'w:val') : undefined;
