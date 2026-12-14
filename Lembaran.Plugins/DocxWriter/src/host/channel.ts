@@ -7,6 +7,7 @@
 
 // The writer subpath only: the framework's index would drag the whole engine into this frame.
 import { serializeDocx, type DocxDocument } from '@lembaran/framework/docs';
+import { needsRichOoxml, serializeRichDocx, type RichDocxDocument } from '../ooxml';
 
 export const HOST_CONTRACT_VERSION = 1;
 
@@ -42,7 +43,12 @@ function reply(target: Window, message: Outgoing): void {
 }
 
 export function attachHostChannel(apiRef: DocsApiRef): () => void {
-  apiRef.current = { write: (document) => serializeDocx(document) };
+  apiRef.current = {
+    write: (document) => {
+      const rich = document as unknown as RichDocxDocument;
+      return needsRichOoxml(rich) ? serializeRichDocx(rich) : serializeDocx(document);
+    },
+  };
 
   const onMessage = (event: MessageEvent) => {
     if (event.origin !== location.origin) return;
