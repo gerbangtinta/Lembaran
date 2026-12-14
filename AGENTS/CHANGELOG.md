@@ -3,6 +3,14 @@
 What the app can do, by version, in plain terms. The code-level record is
 [CHANGELOG-DEV.md](CHANGELOG-DEV.md).
 
+# 0.1.3-alpha — in progress
+
+- **Faster large-PDF opening and scrolling.** `Lembaran.Pdf` now initializes its off-thread render worker in parallel with opening the document, measures page sizes lazily around the visible page instead of flooding all 500+ pages at once, uses cached binary-searched page offsets during scroll, and recovers cleanly if the browser loses its WebGPU device.
+- **Shared Raw-WGSL True-DOD Graphics Engine (`@lembaran/graphics`).** Built a zero-dependency, data-oriented graphics engine powered by raw WGSL (WebGPU) with automatic WebGL2 and Canvas 2D fallbacks. Shapes, rounded rectangles, ellipses, gradients, borders, and cropped images pack into a single flat binary buffer for near-native speed, while text stays in DOM for crisp editing and selection.
+- **Direct Binary OOXML Patching (`@lembaran/ooxml`).** Opening and saving `.docx` and `.pptx` files now indexes the ZIP archive without decompressing untouched photos or media; saving copies untouched binary media verbatim so large graphic-heavy documents mutate in milliseconds without bloat.
+- **Headless Word-Compatible DOCX Engine (`Lembaran.Docs`).** Full document model, reader, writer, and binary mutator (no UI yet) supporting fonts, headings and navigation outlines, colors and highlights, font sizes, line spacing (row distance), space before/after, paper sizes, margins, ruler indents and tab stops, headers and footers with page numbers, tables with merges and shading, multi-section breaks, and non-destructive image cropping.
+- **Headless PowerPoint + Basic Excel Engine (`Lembaran.Pptx`).** Full presentation model, reader, writer, and binary mutator (no UI yet) supporting slides, design themes and backgrounds, shapes, explicit layers and groups, cropped images, formula-evaluating data tables (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`), and native charts backed by embedded `.xlsx` worksheets.
+
 # 0.1.0-alpha — in progress
 
 Five readers work: **PDF**, **CSV**, **Word**, **PowerPoint** and **Excel**.

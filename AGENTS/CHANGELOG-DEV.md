@@ -4,8 +4,21 @@ What moved, by date, newest first. Files, tests, gates and numbers live here; th
 is in [CHANGELOG.md](CHANGELOG.md). Never rewrite an older day — append, and reverse a decision with a
 `Reverted:` line that keeps its reason.
 
-Current version: `0.1.0-alpha`, named 2026-11-24. Nothing is built yet; this file starts with the decisions
-that were made instead of code.
+Current version: `0.1.3-alpha`, named 2026-12-15 (previous: `0.1.0-alpha`, named 2026-11-24).
+
+## 2026-12-15
+
+- **Large-PDF stall fixes (`Lembaran.Pdf`):**
+  - `Lembaran.Pdf/src/feature/open/{usePdfDocument.ts,renderClient.ts}`: start `createPdfRenderClient` in parallel with `openPdf` instead of sequentially after it.
+  - `Lembaran.Pdf/src/feature/paginate/store.ts` (+ `store.test.ts`, +1 test) & `PdfViewport.tsx`: replaced linear `pageAtOffset` with O(log N) binary search over `cachedOffsetsRef` (zero `offsetTop` DOM reads per scroll frame), and replaced eager `Promise.all(doc.getPage)` over `1..N` pages with `windowedUnmeasuredSources(pages, anchor, measured, 8)`.
+  - `Lembaran.Pdf/src/presentations/layout/viewport/gpuSurface.ts` & `Lembaran.Pdf/package.json`: wired `isDawnDeviceLostError` from `@lembaran/graphics` into `createGpuTileSurface` so Dawn device loss clears `sharedGpuPromise` and falls back to WebGL2 / Canvas 2D.
+- **Adaptive memory system (`AGENTS/LEARNED.md`, `AGENTS/PATTERNS.md`, `AGENTS/skills/adaptive-learning/SKILL.md`, `AGENTS.md`, `AGENTS/skills/lembaran/SKILL.md`):**
+  - Adopted Cendekia's two-surface long-term memory discipline: `LEARNED.md` (durable one-line lessons, 200-line cap) and `PATTERNS.md` (proven architectural patterns with real file pointers), seeded with Lembaran's architecture rules, the 4 large-PDF bottleneck findings, Dawn lost-device classification, Raw WGSL True-DOD graphics, and direct binary OPC patching.
+- **`0.1.3-alpha` headless engine stack — strictly model + engine only, zero UI, zero new third-party dependencies:**
+  - **`Lembaran.Graphics/` (`@lembaran/graphics`, 38.9 kB raw / 11.3 kB gzip):** Added True-DOD `PrimitiveBuffer` (`dod.ts`, 64-byte cache-line-aligned `Float32Array`/`Uint32Array` dual views, zero-copy transferable & `SharedArrayBuffer`-ready, back-to-front `hitTest`), raw SDF WGSL + GLSL ES 3.00 shaders (`shaders.ts`), Dawn lost-device error classifier (`diagnostics.ts`), and 3-tier `createDodSurface` (`surface.ts`: WebGPU → WebGL2 → Canvas 2D with LRU `TextureSlotPool`). Verified with 5 unit tests (`dod.test.ts`).
+  - **`Lembaran.Ooxml/` (`@lembaran/ooxml`, 19.4 kB raw / 5.5 kB gzip):** Added `OpcPackage` (`zip.ts`, `crc32.ts`, `deflate.ts`) for direct binary ZIP surgical patching (lazy Central Directory index, native `CompressionStream('deflate-raw')` with `STORE` fallback, verbatim raw-stream copy for untouched media preserving CRC-32) plus OOXML unit/XML/`<a:srcRect>` crop helpers (`xml.ts`). Verified with 3 unit tests (`zip.test.ts`).
+  - **`Lembaran.Docs/src/engine/` (57.3 kB raw / 14.7 kB gzip):** Added Word-compatible headless DOCX `model.ts`, `parse.ts`, `serialize.ts`, and `session.ts` (`DocxEngineSession`) supporting formatting, headings/outline navigation, color/highlight/shading, font size, line spacing, space before/after, paper sizes, margins, ruler indents & tab stops, headers/footers + `PAGE`/`NUMPAGES` fields, tables (`tblGrid`, `gridSpan`, `vMerge`, `tblHeader`, shading), multi-section breaks, `<a:srcRect>` image crop, verbatim binary patching, and True-DOD `PrimitiveBuffer` + DOM text/ruler projection. Verified with `engine.test.ts` (10 total tests in `@lembaran/docs`).
+  - **`Lembaran.Pptx/src/engine/` (61.9 kB raw / 16.2 kB gzip):** Added PowerPoint-compatible headless PPTX `model.ts`, `excel.ts`, `parse.ts`, `serialize.ts`, and `session.ts` (`PptxEngineSession`) supporting slides (add/delete/reorder/hide/notes), design themes/backgrounds, preset shapes, layers (z-order, visibility, lock, `<p:grpSp>` groups), cropped images, basic Excel formula engine (`SUM`/`AVERAGE`/`MIN`/`MAX`/`COUNT`/arithmetic + currency/percent/number formatting), native `<c:chart>` with embedded `.xlsx` workbook (`ppt/embeddings/Microsoft_Excel_WorksheetN.xlsx`), verbatim binary patching, and True-DOD `PrimitiveBuffer` + DOM text projection. Verified with `engine.test.ts` (7 total tests in `@lembaran/pptx`).
 
 ## 2026-12-12
 

@@ -1,0 +1,16 @@
+{
+  "name": "@lembaran/graphics",
+  "version": "0.1.3-alpha",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./dod": "./src/dod.ts",
+    "./surface": "./src/surface.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

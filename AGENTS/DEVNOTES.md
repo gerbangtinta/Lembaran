@@ -68,10 +68,12 @@ Starting a plain `vite` inside one project serves only that folder, and the hub'
 | `Lembaran.UI` | `@lembaran/ui` | reusable GUI: theme tokens (pastel green default, light, dark), `ThemeProvider`, `ThemeToggle`, `useIsDesktop` / `useIsMobile` / `useIsFullscreen`, the reader frames — `shell/desktop/ReaderShell` and `shell/mobile/PhoneShell` (with `mobile/phone.css`) — and `src/components/` — the rail (`SidePanel`, `PanelItem`, `RailThumb`), `Surface`, `Toolbar`, `StatusBar`, `PropertiesPanel` | draw a document, or know a format |
 | `Lembaran.App` | `@lembaran/app` | the hub: `feature/{choose,embed,recents,folder,merge,compress}`, `presentations/{layout,component,mobile}`; merge and compress each have their own worker, and no reader is imported |
 | `Lembaran.PdfKit` | `@lembaran/pdfkit` | the shared PDF library: compression engine + the one `CompressDialog`/`compress.css` used by the reader and the hub. Not a reader, no reader shell |
+| `Lembaran.Graphics` | `@lembaran/graphics` | shared Raw WGSL True-DOD graphics engine (`PrimitiveBuffer`, SDF WGSL/WebGL2/Canvas 2D `createDodSurface`, Dawn lost-device recovery, LRU `TextureSlotPool`). Zero UI, zero third-party deps (**38.9 kB raw / 11.3 kB gzip**) |
+| `Lembaran.Ooxml` | `@lembaran/ooxml` | shared zero-dep direct binary OPC/ZIP surgical patcher (`OpcPackage`, verbatim untouched-media copy, `deflate-raw` with `STORE` fallback, OOXML unit/`<a:srcRect>` helpers; **19.4 kB raw / 5.5 kB gzip**) |
 | `Lembaran.Pdf` | `@lembaran/pdf` | the reader: `feature/{open,paginate,zoom,search,annotate,fullscreen,shortcuts}`, `storage/annotations.ts`, `presentations/{layout/viewport,ui,component,mobile}`; Compress and its dialog come from `@lembaran/pdfkit` |
 | `Lembaran.Csv` | `@lembaran/csv` | the reader: `feature/{open,grid}`, `presentations/{layout/viewport,ui,mobile}` |
-| `Lembaran.Docs` | `@lembaran/docs` | the reader: `feature/{open,render,zoom,paginate,find}`, `presentations/{layout/viewport,ui,mobile}` |
-| `Lembaran.Pptx` | `@lembaran/pptx` | the reader: `feature/{open,deck,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
+| `Lembaran.Docs` | `@lembaran/docs` | the reader (`feature/{open,render,zoom,paginate,find}`, `presentations/{layout/viewport,ui,mobile}`) + headless Word-compatible DOCX engine (`src/engine/`: model, parser, binary-patching serializer, `DocxEngineSession`, DOD/DOM projection) |
+| `Lembaran.Pptx` | `@lembaran/pptx` | the reader (`feature/{open,deck,view,writer}`, `presentations/{layout/viewport,component,ui,mobile}`) + headless PowerPoint+Excel engine (`src/engine/`: model, formula/embedded-xlsx engine, parser, binary-patching serializer, `PptxEngineSession`, DOD/DOM projection) |
 | `Lembaran.Excel` | `@lembaran/excel` | the reader: `feature/{open,workbook,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
 
 Import direction is one way: `Lembaran.App` -> `Lembaran.Pdf` -> `Lembaran.PdfKit`; `Lembaran.App` ->

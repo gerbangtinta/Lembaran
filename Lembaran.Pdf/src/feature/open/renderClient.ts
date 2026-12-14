@@ -47,7 +47,7 @@ export class RenderCancelledError extends Error {
 export function createPdfRenderClient(
   bytes: Uint8Array,
   assetBase: string,
-  fallbackDoc: PDFDocumentProxy,
+  fallbackDoc: PDFDocumentProxy | (() => PDFDocumentProxy | null),
 ): PdfRenderClient {
   const canUseWorker =
     typeof Worker !== 'undefined' &&
@@ -159,12 +159,14 @@ export function createPdfRenderClient(
   };
 }
 
-function createMainThreadFallback(doc: PDFDocumentProxy): PdfRenderClient {
+function createMainThreadFallback(fallbackDoc: PDFDocumentProxy | (() => PDFDocumentProxy | null)): PdfRenderClient {
   return {
     render(params) {
       let cancelled = false;
       let task: { cancel(): void } | null = null;
       const promise = (async () => {
+        const doc = typeof fallbackDoc === 'function' ? fallbackDoc() : fallbackDoc;
+        if (!doc) throw new Error('PDF document not ready');
         const page = await doc.getPage(params.pageNumber);
         if (cancelled) throw new RenderCancelledError();
         const viewport = page.getViewport({ scale: params.scale, rotation: params.rotation });

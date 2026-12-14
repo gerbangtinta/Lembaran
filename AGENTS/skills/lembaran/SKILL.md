@@ -122,6 +122,7 @@ A code file at or above **1,000 lines** is recorded in [LARGEFILES](../../LARGEF
 | [ARCHITECTURE](../../ARCHITECTURE.md) | adding a project, package, folder, or moving code between them |
 | [license-compliance](../license-compliance/SKILL.md) | adding, upgrading or vendoring any dependency |
 | [planning-annotations](../planning-annotations/SKILL.md) | writing any plan |
+| [adaptive-learning](../adaptive-learning/SKILL.md) | recording or consolidating long-term architectural lessons in `LEARNED.md` and `PATTERNS.md` |
 
 The product contract — web only, per-format GUI, local-only, weight, licenses — is in
 [AGENTS.md](../../../AGENTS.md) and the standing rules in

@@ -24,7 +24,11 @@ optional:
   before adding, upgrading or vendoring **any** dependency.
 - [`AGENTS/skills/planning-annotations/SKILL.md`](AGENTS/skills/planning-annotations/SKILL.md) — read
   before writing a plan: every plan annotates framework, license, use case and plumbing.
+- [`AGENTS/skills/adaptive-learning/SKILL.md`](AGENTS/skills/adaptive-learning/SKILL.md) — read
+  before writing to memory: what a durable lesson is, and when it consolidates.
 - [`AGENTS/PLAN.md`](AGENTS/PLAN.md) — the masterplan and its open milestones.
+- [`AGENTS/LEARNED.md`](AGENTS/LEARNED.md) — evolving long-term architectural memory (one-line lessons, capped at 200 lines).
+- [`AGENTS/PATTERNS.md`](AGENTS/PATTERNS.md) — proven architectural patterns with real code pointers.
 - [`AGENTS/CHANGELOG-DEV.md`](AGENTS/CHANGELOG-DEV.md) — what moved, by date.
 - [`AGENTS/DEVNOTES.md`](AGENTS/DEVNOTES.md) — what is true now.
 - [`AGENTS/LIMITATION.md`](AGENTS/LIMITATION.md) — what it cannot do yet, by area.

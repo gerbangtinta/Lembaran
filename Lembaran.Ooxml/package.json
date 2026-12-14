@@ -1,0 +1,16 @@
+{
+  "name": "@lembaran/ooxml",
+  "version": "0.1.3-alpha",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./zip": "./src/zip.ts",
+    "./xml": "./src/xml.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

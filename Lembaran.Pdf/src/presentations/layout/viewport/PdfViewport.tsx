@@ -4,7 +4,7 @@ import type { PDFDocumentProxy, PdfRenderClient } from '../../../feature/open';
 import type { AnnotationsState } from '../../../feature/annotate';
 import { displayBox, rotateBy, type DisplayPage, type Rotation } from '../../../feature/edit';
 import { fitZoom, pinchScrollOffset, pinchedScale, touchDistance, touchMidpoint } from '../../../feature/zoom';
-import { offsetForPage, PAGE_ASPECT, pageAtOffset } from '../../../feature/paginate';
+import { offsetForPage, PAGE_ASPECT, pageAtOffset, windowedUnmeasuredSources } from '../../../feature/paginate';
 import { EditLayer } from './EditLayer';
 import { PageCanvas, type EditSurface } from './PageCanvas';
 
@@ -64,14 +64,22 @@ export function PdfViewport({
    * blank, which is indistinguishable from a broken document.
    */
   const [anchor, setAnchor] = useState(1);
-  /** the paper of every source page, measured once: slots and blank pages both need it */
+  /** the paper of every source page, measured lazily around `anchor` so 500-page PDFs open instantly */
   const [boxes, setBoxes] = useState<Record<number, { width: number; height: number }>>({});
+  const boxesRef = useRef<Record<number, { width: number; height: number }>>({});
+  const cachedOffsetsRef = useRef<number[]>([]);
 
   useEffect(() => {
+    boxesRef.current = {};
+    setBoxes({});
+  }, [doc]);
+
+  useEffect(() => {
+    const needed = windowedUnmeasuredSources(pages, anchor, boxesRef.current, 8);
+    if (needed.length === 0) return;
     let cancelled = false;
-    const sources = [...new Set(pages.map((page) => page.source).filter((page): page is number => page !== null))];
     void Promise.all(
-      sources.map(async (source) => {
+      needed.map(async (source) => {
         const page = await doc.getPage(source).catch(() => null);
         if (!page) return null;
         const box = page.getViewport({ scale: 1, rotation: 0 });
@@ -79,27 +87,48 @@ export function PdfViewport({
       }),
     ).then((pairs) => {
       if (cancelled) return;
-      const next: Record<number, { width: number; height: number }> = {};
-      for (const pair of pairs) if (pair) next[pair[0]] = pair[1];
-      setBoxes(next);
+      const next = { ...boxesRef.current };
+      let changed = false;
+      for (const pair of pairs) {
+        if (pair) {
+          next[pair[0]] = pair[1];
+          changed = true;
+        }
+      }
+      if (changed) {
+        boxesRef.current = next;
+        setBoxes(next);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [doc, pages]);
+  }, [doc, pages, anchor]);
 
   const register = useCallback((display: number, element: HTMLDivElement | null) => {
     if (element) slots.current.set(display, element);
     else slots.current.delete(display);
   }, []);
 
-  const collectOffsets = useCallback(() => {
-    const offsets: number[] = [];
+  const refreshOffsets = useCallback(() => {
+    const offsets: number[] = new Array(pages.length);
     for (let display = 1; display <= pages.length; display += 1) {
-      offsets.push(slots.current.get(display)?.offsetTop ?? 0);
+      offsets[display - 1] = slots.current.get(display)?.offsetTop ?? 0;
     }
+    cachedOffsetsRef.current = offsets;
     return offsets;
   }, [pages.length]);
+
+  useEffect(() => {
+    refreshOffsets();
+  }, [refreshOffsets, boxes, scale, viewRotation, baseWidth, anchor]);
+
+  const collectOffsets = useCallback(() => {
+    if (cachedOffsetsRef.current.length === pages.length) {
+      return cachedOffsetsRef.current;
+    }
+    return refreshOffsets();
+  }, [pages.length, refreshOffsets]);
 
   const onScroll = useCallback(() => {
     if (frame.current !== 0) return;

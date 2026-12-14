@@ -12,6 +12,7 @@
  *
  * Automatic fallback: WebGPU -> WebGL2 (pooled texture slots) -> Canvas 2D.
  */
+import { isDawnDeviceLostError } from '@lembaran/graphics';
 
 export interface TileRect {
   u0: number;
@@ -789,10 +790,16 @@ function createCanvas2dSurface(canvas: HTMLCanvasElement): GpuTileSurface {
  * Always succeeds so the reader never fails on headless or software-rendered browsers.
  */
 export async function createGpuTileSurface(canvas: HTMLCanvasElement): Promise<GpuTileSurface> {
-  const shared = await getSharedWebGpu();
-  if (shared) {
-    const webgpu = createWebGpuSurface(canvas, shared);
-    if (webgpu) return webgpu;
+  try {
+    const shared = await getSharedWebGpu();
+    if (shared) {
+      const webgpu = createWebGpuSurface(canvas, shared);
+      if (webgpu) return webgpu;
+    }
+  } catch (error) {
+    if (isDawnDeviceLostError(error)) {
+      sharedGpuPromise = null;
+    }
   }
   const webgl2 = createWebGl2Surface(canvas);
   if (webgl2) return webgl2;

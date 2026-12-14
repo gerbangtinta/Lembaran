@@ -23,8 +23,11 @@ export function usePdfDocument(bytes: Uint8Array | null, assetBase: string): Doc
 
     let cancelled = false;
     let opened: OpenedPdf | null = null;
-    let renderer: PdfRenderClient | null = null;
     setState({ doc: null, renderer: null, loading: true, error: null });
+
+    // Start the off-thread render worker immediately in parallel with `openPdf`
+    // so large PDFs do not pay two sequential parse latencies before page 1 paints.
+    const renderer = createPdfRenderClient(bytes, assetBase, () => opened?.doc ?? null);
 
     openPdf(bytes, { assetBase })
       .then((handle) => {
@@ -33,11 +36,11 @@ export function usePdfDocument(bytes: Uint8Array | null, assetBase: string): Doc
           return;
         }
         opened = handle;
-        renderer = createPdfRenderClient(bytes, assetBase, handle.doc);
         setState({ doc: handle.doc, renderer, loading: false, error: null });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        renderer.destroy();
         setState({
           doc: null,
           renderer: null,
@@ -48,7 +51,7 @@ export function usePdfDocument(bytes: Uint8Array | null, assetBase: string): Doc
 
     return () => {
       cancelled = true;
-      if (renderer) renderer.destroy();
+      renderer.destroy();
       if (opened) void opened.destroy();
     };
   }, [bytes, assetBase]);

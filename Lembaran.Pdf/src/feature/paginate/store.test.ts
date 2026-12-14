@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offsetForPage, pageAtOffset } from './store';
+import { offsetForPage, pageAtOffset, windowedUnmeasuredSources } from './store';
 
 const offsets = [0, 800, 1600, 2400];
 
@@ -26,5 +26,15 @@ describe('paginate', () => {
     for (let page = 1; page <= offsets.length; page += 1) {
       expect(pageAtOffset(offsets, offsetForPage(offsets, page))).toBe(page);
     }
+  });
+
+  it('measures only unmeasured pages in the anchor window plus page 1', () => {
+    const pages = Array.from({ length: 500 }, (_, i) => ({ source: i + 1 }));
+    const measured: Record<number, { width: number; height: number }> = { 1: { width: 612, height: 792 } };
+    const batch1 = windowedUnmeasuredSources(pages, 1, measured, 8);
+    expect(batch1).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+
+    const batch2 = windowedUnmeasuredSources(pages, 100, measured, 2);
+    expect(batch2).toEqual([98, 99, 100, 101, 102]);
   });
 });
