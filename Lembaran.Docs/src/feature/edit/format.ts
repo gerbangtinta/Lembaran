@@ -5,7 +5,12 @@ import {
   type DocxParagraphStyle,
   type DocxRunStyle,
 } from '../../engine';
-import type { DocsTarget } from '../render/targets';
+
+/** A place an edit applies to: one paragraph, one table cell, or a standalone image block. */
+export type EditTarget =
+  | { kind: 'paragraph'; blockId: string }
+  | { kind: 'tableCell'; tableId: string; row: number; col: number }
+  | { kind: 'image'; blockId: string };
 
 export const DOCX_FONT_FAMILIES = ['Calibri', 'Arial', 'Helvetica', 'Times New Roman', 'Verdana'] as const;
 export const DOCX_FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48] as const;
@@ -53,7 +58,7 @@ const PRESETS: Record<StylePreset, { paragraph: Partial<DocxParagraphStyle>; run
 };
 
 /** Every paragraph a selection touches (one paragraph, or all paragraphs of a table cell). */
-export function paragraphsForTarget(session: DocxEngineSession, target: DocsTarget | null): DocxParagraphBlock[] {
+export function paragraphsForTarget(session: DocxEngineSession, target: EditTarget | null): DocxParagraphBlock[] {
   if (!target) return [];
   if (target.kind === 'paragraph') {
     const p = session.findParagraph(target.blockId);
@@ -66,7 +71,7 @@ export function paragraphsForTarget(session: DocxEngineSession, target: DocsTarg
   return [];
 }
 
-export function applyRunStyle(session: DocxEngineSession, target: DocsTarget | null, patch: Partial<DocxRunStyle>): boolean {
+export function applyRunStyle(session: DocxEngineSession, target: EditTarget | null, patch: Partial<DocxRunStyle>): boolean {
   const paragraphs = paragraphsForTarget(session, target);
   let changed = false;
   for (const p of paragraphs) changed = session.updateAllRunsStyle(p.id, patch) || changed;
@@ -75,7 +80,7 @@ export function applyRunStyle(session: DocxEngineSession, target: DocsTarget | n
 
 export function applyParagraphStyle(
   session: DocxEngineSession,
-  target: DocsTarget | null,
+  target: EditTarget | null,
   patch: Partial<DocxParagraphStyle>,
 ): boolean {
   const paragraphs = paragraphsForTarget(session, target);
@@ -84,7 +89,7 @@ export function applyParagraphStyle(
   return changed;
 }
 
-export function applyStylePreset(session: DocxEngineSession, target: DocsTarget | null, preset: StylePreset): boolean {
+export function applyStylePreset(session: DocxEngineSession, target: EditTarget | null, preset: StylePreset): boolean {
   const paragraphs = paragraphsForTarget(session, target);
   const def = PRESETS[preset];
   let changed = false;
@@ -98,14 +103,14 @@ export function applyStylePreset(session: DocxEngineSession, target: DocsTarget 
 }
 
 /** Write edited text into a selection's paragraph or table cell. */
-export function setTargetText(session: DocxEngineSession, target: DocsTarget, text: string): boolean {
+export function setTargetText(session: DocxEngineSession, target: EditTarget, text: string): boolean {
   if (target.kind === 'paragraph') return session.setParagraphText(target.blockId, text);
   if (target.kind === 'tableCell') return session.setCellText(target.tableId, target.row, target.col, text);
   return false;
 }
 
 /** Plain text of the paragraph a text edit will change. */
-export function targetText(session: DocxEngineSession, target: DocsTarget): string {
+export function targetText(session: DocxEngineSession, target: EditTarget): string {
   if (target.kind === 'paragraph') {
     return session.findParagraph(target.blockId)?.runs.map((r) => r.text).join('') ?? '';
   }
@@ -118,7 +123,7 @@ export function targetText(session: DocxEngineSession, target: DocsTarget): stri
 }
 
 /** Index of the block that follows the selection, where a newly inserted table or image lands. */
-export function insertionIndex(session: DocxEngineSession, target: DocsTarget | null): number {
+export function insertionIndex(session: DocxEngineSession, target: EditTarget | null): number {
   if (!target) return session.model.blocks.length;
   const anchorId = target.kind === 'paragraph' || target.kind === 'image' ? target.blockId : target.tableId;
   const index = session.blockIndex(anchorId);

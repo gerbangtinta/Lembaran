@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  blendOpacity,
+  DEFAULT_INK_SLIDERS,
+  processInkImage,
+  readInkSliders,
+  writeInkSliders,
+  type InkSliderSettings,
+} from '../../feature/annotate/inkImage';
+import {
   deletePreset,
   listPresets,
   readBlob,
@@ -31,6 +39,8 @@ export interface PresetPick {
   aspect: number;
   /** a stamp's own width in points: the page places it at the size it was designed at */
   widthPoints?: number;
+  /** how much the ink sinks into the page (1 = pasted sticker, lower = printed on the paper) */
+  opacity?: number;
 }
 
 interface Props {
@@ -48,21 +58,11 @@ const STOCK_STAMPS = ['APPROVED', 'REVIEWED', 'DRAFT', 'PAID', 'VOID'];
 /** The usual rows of a stamp, as the empty form offers them. */
 const ROW_HINTS = ['Heading', 'Name', 'Position', 'Organisation', 'Date or reference'];
 
-async function blobAspect(blob: Blob): Promise<number> {
-  try {
-    const bitmap = await createImageBitmap(blob);
-    const aspect = bitmap.width / Math.max(1, bitmap.height);
-    bitmap.close();
-    return aspect > 0 ? aspect : 2.6;
-  } catch {
-    return 2.6;
-  }
-}
-
 /**
- * Signatures and stamps. A signature is drawn or uploaded once and kept; a stamp is *composed* — lines of text,
- * each bold or not and each sized, inside a paper-stamp frame or a clean digital one — and kept with its design,
- * so it can be reopened and changed instead of being redrawn.
+ * Signatures and stamps. A signature is drawn once, or uploaded — the photo's paper is dropped
+ * automatically and the ink is tuned with sliders before it is kept; a stamp is *composed* — lines
+ * of text, each bold or not and each sized, inside a paper-stamp frame or a clean digital one —
+ * and kept with its design, so it can be reopened and changed instead of being redrawn.
  */
 export function SignatureDialog({ onCancel, onPick }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -83,6 +83,76 @@ export function SignatureDialog({ onCancel, onPick }: Props) {
   const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // an uploaded picture waits here while its paper is removed and the ink is tuned;
+  // baselineRef holds the immutable initial auto-removed generation for Reset
+  const [adjusting, setAdjusting] = useState<{ file: File; kind: PresetKind } | null>(null);
+  const [adjust, setAdjust] = useState<InkSliderSettings>(() => readInkSliders());
+  const [adjustedUrl, setAdjustedUrl] = useState<string | null>(null);
+  const baselineRef = useRef<{ blob: Blob; aspect: number; url: string } | null>(null);
+  const adjustTimer = useRef<number | null>(null);
+  const adjustSeq = useRef(0);
+
+  useEffect(() => {
+    writeInkSliders(adjust);
+  }, [adjust]);
+
+  // generate the immutable default auto-removed baseline once per uploaded file
+  useEffect(() => {
+    if (!adjusting) return;
+    let cancelled = false;
+    void processInkImage(adjusting.file, {
+      ramp: DEFAULT_INK_SLIDERS.ramp,
+      edge: DEFAULT_INK_SLIDERS.cease,
+      mono: DEFAULT_INK_SLIDERS.mono,
+    })
+      .then((processed) => {
+        if (cancelled) return;
+        if (baselineRef.current) URL.revokeObjectURL(baselineRef.current.url);
+        baselineRef.current = {
+          blob: processed.blob,
+          aspect: processed.aspect,
+          url: URL.createObjectURL(processed.blob),
+        };
+      })
+      .catch(() => {
+        // live preview effect handles reporting errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adjusting]);
+
+  // the live preview of the tuned upload, recomputed a beat after every slider move
+  useEffect(() => {
+    if (!adjusting) return;
+    const request = (adjustSeq.current += 1);
+    if (adjustTimer.current !== null) window.clearTimeout(adjustTimer.current);
+    adjustTimer.current = window.setTimeout(() => {
+      void processInkImage(adjusting.file, { ramp: adjust.ramp, edge: adjust.cease, mono: adjust.mono })
+        .then((processed) => {
+          if (request !== adjustSeq.current) return;
+          setAdjustedUrl((current) => {
+            if (current && current !== baselineRef.current?.url) URL.revokeObjectURL(current);
+            return URL.createObjectURL(processed.blob);
+          });
+        })
+        .catch(() => {
+          if (request === adjustSeq.current) setError('The picture could not be processed.');
+        });
+    }, 150);
+    return () => {
+      if (adjustTimer.current !== null) window.clearTimeout(adjustTimer.current);
+    };
+  }, [adjust, adjusting]);
+
+  // leaving the adjust view (or the dialog) releases its preview
+  useEffect(
+    () => () => {
+      if (adjustedUrl && adjustedUrl !== baselineRef.current?.url) URL.revokeObjectURL(adjustedUrl);
+    },
+    [adjustedUrl],
+  );
 
   const clearPad = useCallback(() => {
     const element = canvas.current;
@@ -222,16 +292,72 @@ export function SignatureDialog({ onCancel, onPick }: Props) {
   };
 
   const useUpload = async (file: File) => {
+    setBusy(false);
+    setError(null);
+    // an upload lands in the adjust view first: its paper is removed automatically and the
+    // ink waits for the sliders; the drawn pad and composed stamps need none of this
+    if (adjustTimer.current !== null) window.clearTimeout(adjustTimer.current);
+    adjustSeq.current += 1;
+    setAdjustedUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+    setAdjusting({ file, kind });
+  };
+
+  /** The tuned upload becomes the picture: background-free PNG on the shelf, blended onto the page. */
+  const useAdjusted = async () => {
+    if (!adjusting) return;
     setBusy(true);
     setError(null);
     try {
-      const mime = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
-      const aspect = await blobAspect(file);
-      await savePreset({ kind, label: `${kind === 'signature' ? 'Signature' : 'Stamp'} ${presets.length + 1}`, blob: file, mime, aspect });
-      finish({ blob: file, mime, role: kind, aspect });
+      const processed = await processInkImage(adjusting.file, {
+        ramp: adjust.ramp,
+        edge: adjust.cease,
+        mono: adjust.mono,
+      });
+      await savePreset({
+        kind: adjusting.kind,
+        label: `${adjusting.kind === 'signature' ? 'Signature' : 'Stamp'} ${presets.length + 1}`,
+        blob: processed.blob,
+        mime: 'image/png',
+        aspect: processed.aspect,
+      });
+      finish({
+        blob: processed.blob,
+        mime: 'image/png',
+        role: adjusting.kind,
+        aspect: processed.aspect,
+        opacity: blendOpacity(adjust.blend),
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setBusy(false);
+    }
+  };
+
+  const cancelAdjust = () => {
+    if (adjustTimer.current !== null) window.clearTimeout(adjustTimer.current);
+    adjustSeq.current += 1;
+    setAdjustedUrl((current) => {
+      if (current && current !== baselineRef.current?.url) URL.revokeObjectURL(current);
+      return null;
+    });
+    if (baselineRef.current) {
+      URL.revokeObjectURL(baselineRef.current.url);
+      baselineRef.current = null;
+    }
+    setAdjusting(null);
+  };
+
+  const resetAdjust = () => {
+    setAdjust({ ...DEFAULT_INK_SLIDERS });
+    if (baselineRef.current) {
+      const baselineUrl = baselineRef.current.url;
+      setAdjustedUrl((current) => {
+        if (current && current !== baselineUrl) URL.revokeObjectURL(current);
+        return baselineUrl;
+      });
     }
   };
 
@@ -386,7 +512,84 @@ export function SignatureDialog({ onCancel, onPick }: Props) {
           </div>
         )}
 
-        {kind === 'stamp' ? (
+        {adjusting ? (
+          <div className="pdf-ink-adjust">
+            <p className="pdf-modal-note">
+              The paper behind the ink is removed automatically — what you see on the
+              checkerboard is exactly what lands on the page. Tune it, then save and use it.
+            </p>
+            <div className="pdf-ink-preview" aria-label="The uploaded picture with its background removed">
+              {adjustedUrl ? (
+                <img
+                  src={adjustedUrl}
+                  alt="The uploaded picture with its background removed"
+                  style={{ opacity: blendOpacity(adjust.blend) }}
+                />
+              ) : (
+                <span className="pdf-ink-wait">Removing the paper…</span>
+              )}
+            </div>
+            <label className="pdf-check">
+              <input
+                type="checkbox"
+                checked={adjust.mono}
+                onChange={(event) => setAdjust((current) => ({ ...current, mono: event.target.checked }))}
+              />
+              <span>Black &amp; white ink</span>
+            </label>
+            <div className="pdf-ink-sliders">
+              <label className="pdf-ink-slider">
+                <span>Blend</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={adjust.blend}
+                  aria-label="Blend — how far the ink sinks into the page"
+                  onChange={(event) => setAdjust((current) => ({ ...current, blend: Number(event.target.value) }))}
+                />
+              </label>
+              <label className="pdf-ink-slider">
+                <span>Color ramp</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={adjust.ramp}
+                  aria-label="Color ramp — original ink tones toward dark ink"
+                  onChange={(event) => setAdjust((current) => ({ ...current, ramp: Number(event.target.value) }))}
+                />
+              </label>
+              <label className="pdf-ink-slider">
+                <span>Cease</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={adjust.cease}
+                  aria-label="Cease — remove faint paper halos and tighten stroke edges"
+                  onChange={(event) => setAdjust((current) => ({ ...current, cease: Number(event.target.value) }))}
+                />
+              </label>
+            </div>
+            <div className="pdf-text-row">
+              <button type="button" className="pdf-ghost" onClick={cancelAdjust}>
+                Back
+              </button>
+              <button type="button" className="pdf-ghost" onClick={resetAdjust}>
+                Reset
+              </button>
+              <button
+                type="button"
+                className="pdf-primary"
+                onClick={() => void useAdjusted()}
+                disabled={busy || !adjustedUrl}
+              >
+                Save and use
+              </button>
+            </div>
+          </div>
+        ) : kind === 'stamp' ? (
           <>
             <div className="pdf-stamp-chips" aria-label="Stock stamps">
               {STOCK_STAMPS.map((text) => (

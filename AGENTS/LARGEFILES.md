@@ -7,8 +7,11 @@ deleted by hand.
 
 | File | Lines | Area |
 | --- | --- | --- |
-| `Lembaran.App/src/presentations/hub.css` | 1871 | — |
-| `Lembaran.Pdf/src/presentations/pdf.css` | 1681 | — |
-| `Lembaran.Docs/src/engine/layout.ts` | 1001 | — |
+| `Lembaran.App/src/presentations/hub.css` | 1948 | — |
+| `Lembaran.Pdf/src/presentations/pdf.css` | 1736 | — |
+| `Lembaran.Docs/src/presentations/layout/WordEditor.tsx` | 1448 | — |
+| `Lembaran.Docs/src/presentations/docs.css` | 1128 | — |
+| `Lembaran.Docs/src/engine/layout.ts` | 1120 | — |
+| `Lembaran.Docs/src/engine/parse.ts` | 1028 | — |
 
 Threshold: 1000 lines.

@@ -568,3 +568,18 @@
   width: 100%;
   justify-content: space-between;
 }
+
+/* ---------- scanned-look editor on a phone ---------- */
+
+.hub-scan-preview img {
+  width: 100%;
+  max-width: none;
+}
+
+.hub-scan-controls {
+  grid-template-columns: 1fr;
+}
+
+.hub-scan-generate-btn {
+  width: 100%;
+}

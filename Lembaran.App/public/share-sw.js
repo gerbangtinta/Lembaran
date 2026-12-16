@@ -36,6 +36,34 @@
     csv: 'csv',
   };
 
+  /** Naive ASCII substring search over raw bytes. */
+  function asciiIndexOf(haystack, needle) {
+    outer: for (var i = 0; i + needle.length <= haystack.length; i += 1) {
+      for (var j = 0; j < needle.length; j += 1) {
+        if (haystack[i + j] !== needle.charCodeAt(j)) continue outer;
+      }
+      return i;
+    }
+    return -1;
+  }
+
+  /**
+   * The format the bytes declare. A renamed file routes to the reader its bytes belong to:
+   * %PDF- near the head, or a ZIP whose first entries name word/ppt/xl parts. Plain text
+   * (CSV) has no signature — those still route by name and MIME below.
+   */
+  function sniffFormat(bytes) {
+    if (!bytes || bytes.length === 0) return null;
+    if (asciiIndexOf(bytes.subarray(0, 1024), '%PDF-') !== -1) return 'pdf';
+    if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
+      var windowBytes = bytes.subarray(0, Math.min(bytes.length, 65536));
+      if (asciiIndexOf(windowBytes, 'word/document.xml') !== -1) return 'docs';
+      if (asciiIndexOf(windowBytes, 'ppt/presentation.xml') !== -1) return 'pptx';
+      if (asciiIndexOf(windowBytes, 'xl/workbook.xml') !== -1) return 'xlsx';
+    }
+    return null;
+  }
+
   function slugForFile(name, mime) {
     if (typeof name === 'string' && name.length > 0) {
       var dot = name.lastIndexOf('.');
@@ -55,8 +83,8 @@
     return null;
   }
 
-  function routeForShare(name, mime, opfsPath) {
-    var slug = slugForFile(name, mime);
+  function routeForShare(name, mime, opfsPath, sniffedSlug) {
+    var slug = sniffedSlug || slugForFile(name, mime);
     if (!slug || !opfsPath) return '/';
     var fileName = typeof name === 'string' && name.length > 0 ? name : 'shared.' + (SLUG_DEFAULT_EXT[slug] || 'bin');
     return '/' + slug + '/?path=' + encodeURIComponent(opfsPath) + '&name=' + encodeURIComponent(fileName);
@@ -92,13 +120,12 @@
       if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') {
         return Response.redirect(new URL('/', request.url).href, 303);
       }
-      var slug = slugForFile(file.name, file.type);
-      if (!slug) {
-        return Response.redirect(new URL('/', request.url).href, 303);
-      }
       var bytes = new Uint8Array(await file.arrayBuffer());
+      // the bytes decide first: a file renamed to a supported extension still routes to the
+      // reader that can actually parse it, and only a format with no signature falls to the name
+      var sniffed = sniffFormat(bytes);
       var opfsPath = await ingestToOpfs(bytes);
-      var target = routeForShare(file.name, file.type, opfsPath);
+      var target = routeForShare(file.name, file.type, opfsPath, sniffed);
       return Response.redirect(new URL(target, request.url).href, 303);
     } catch (_err) {
       return Response.redirect(new URL('/', request.url).href, 303);
@@ -107,6 +134,7 @@
 
   globalScope.__lembaranShare = {
     slugForFile: slugForFile,
+    sniffFormat: sniffFormat,
     routeForShare: routeForShare,
     handleShareRequest: handleShareRequest,
   };

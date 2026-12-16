@@ -20,6 +20,7 @@
     "large-files:check": "node scripts/large-files.mjs --check",
     "licenses:check": "node scripts/licenses-check.mjs",
     "notices": "node scripts/gen-notices.mjs",
+    "validate:docx": "node scripts/validate-docx.mjs",
     "icons": "node scripts/make-icons.mjs",
     "gates": "npm run typecheck && npm run test && npm run licenses:check && npm run large-files:check && npm run readers:check && npm run build"
   },

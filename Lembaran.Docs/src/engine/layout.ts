@@ -22,6 +22,7 @@ import {
   resolvePaperSize,
   type DocxBlock,
   type DocxImageBlock,
+  type DocxInlineImage,
   type DocxMargins,
   type DocxModel,
   type DocxParagraphBlock,
@@ -119,6 +120,8 @@ export interface DocxRunSlice {
   subscript?: boolean;
   /** Present on a tab run: the empty span occupies this many twips of horizontal space. */
   tabTwips?: number;
+  /** Present on an inline picture run. */
+  image?: DocxInlineImage;
 }
 
 export interface DocxLineProjection {
@@ -131,6 +134,9 @@ export interface DocxLineProjection {
   align: string;
   /** True on the final line of the paragraph (justify leaves the last line left-aligned). */
   lastInBlock?: boolean;
+  /** Character offset (in the paragraph's plain text) where this line starts / ends. */
+  sourceStart?: number;
+  sourceEnd?: number;
   runs: DocxRunSlice[];
 }
 
@@ -144,6 +150,8 @@ export interface DocxPageBox {
   margins: DocxMargins;
   graphics: PrimitiveBuffer;
   lines: DocxLineProjection[];
+  /** Lowest painted body content on the page in page-local px (0 = empty page). */
+  contentBottomPx: number;
 }
 
 export interface DocxDocumentLayout {
@@ -157,6 +165,8 @@ interface MeasuredLine {
   widthTwips: number;
   heightTwips: number;
   align: string;
+  sourceStart?: number;
+  sourceEnd?: number;
   runs: DocxRunSlice[];
 }
 
@@ -225,7 +235,7 @@ function resolveRunSlice(run: DocxRun, p: DocxParagraphBlock, model: DocxModel, 
     fontFamily: merged.fontFamily ?? model.defaultFont ?? 'Calibri',
     fontSizePt: merged.fontSizePt ?? defaultPt,
     color: merged.color ?? (heading && heading <= 2 ? '#1E3A8A' : '#0F172A'),
-    bold: Boolean(merged.bold || heading),
+    bold: merged.bold !== undefined ? Boolean(merged.bold) : Boolean(heading),
     italic: Boolean(merged.italic),
     underline: Boolean(merged.underline),
     strike: Boolean(merged.strike),
@@ -233,6 +243,7 @@ function resolveRunSlice(run: DocxRun, p: DocxParagraphBlock, model: DocxModel, 
     ...(merged.shading ? { shading: merged.shading } : {}),
     ...(merged.superscript ? { superscript: true } : {}),
     ...(merged.subscript ? { subscript: true } : {}),
+    ...(run.image ? { image: run.image } : {}),
   };
 }
 
@@ -269,7 +280,7 @@ function breakParagraphLines(
   const align = eff.align;
 
   const slices = p.runs.map((r) => resolveRunSlice(r, p, model, pageNum, totalPages));
-  if (slices.length === 0 || slices.every((s) => s.text.length === 0)) {
+  if (slices.length === 0 || slices.every((s) => s.text.length === 0 && !s.image)) {
     const defFont = model.defaultFont ?? 'Calibri';
     const defPt = headingFontSizePt(p.style?.heading, model.defaultFontSizePt ?? 11);
     return {
@@ -289,13 +300,24 @@ function breakParagraphLines(
     };
   }
 
-  // Tokenize runs into words + spaces + tabs so multi-style runs wrap seamlessly
+  // Character offset of each run in the paragraph's plain text (for line→document-position mapping).
+  const sliceBases: number[] = [];
+  let charCursor = 0;
+  for (const run of p.runs) {
+    sliceBases.push(charCursor);
+    charCursor += run.text.length;
+  }
+
+  // Tokenize runs into words + spaces + tabs + inline pictures so multi-style runs wrap seamlessly
   interface Token {
     text: string;
     slice: DocxRunSlice;
     widthTwips: number;
     isSpace: boolean;
     isTab: boolean;
+    isImage: boolean;
+    heightTwips?: number;
+    sourceOffset?: number;
   }
   const tokens: Token[] = [];
   if (marker) {
@@ -306,20 +328,48 @@ function breakParagraphLines(
       widthTwips: measurer.measureTwips(marker, markerSlice.fontFamily, markerSlice.fontSizePt, markerSlice.bold, markerSlice.italic),
       isSpace: false,
       isTab: false,
+      isImage: false,
     });
-    tokens.push({ text: '\t', slice: markerSlice, widthTwips: 0, isSpace: false, isTab: true });
+    tokens.push({ text: '\t', slice: markerSlice, widthTwips: 0, isSpace: false, isTab: true, isImage: false });
   }
-  for (const s of slices) {
+  slices.forEach((s, sliceIndex) => {
+    const base = sliceBases[sliceIndex] ?? 0;
+    if (s.image) {
+      tokens.push({
+        text: '',
+        slice: s,
+        widthTwips: inToTwips(s.image.widthIn),
+        heightTwips: inToTwips(s.image.heightIn),
+        isSpace: false,
+        isTab: false,
+        isImage: true,
+        sourceOffset: base,
+      });
+      return;
+    }
+    if (s.text.length === 0) return;
+    let partStart = 0;
     const parts = s.text.split(/(\t| +)/g).filter((part) => part.length > 0);
     for (const part of parts) {
+      const at = s.text.indexOf(part, partStart);
+      const offset = at >= 0 ? at : partStart;
+      partStart = offset + part.length;
       const isTab = part === '\t';
       const isSpace = /^ +$/.test(part);
       const widthTwips = isTab
         ? 0
         : measurer.measureTwips(part, s.fontFamily, s.fontSizePt, s.bold, s.italic);
-      tokens.push({ text: part, slice: s, widthTwips, isSpace, isTab });
+      tokens.push({
+        text: part,
+        slice: s,
+        widthTwips,
+        isSpace,
+        isTab,
+        isImage: false,
+        ...(isTab ? {} : { sourceOffset: base + offset }),
+      });
     }
-  }
+  });
 
   const tabs = ruler?.tabs ?? [];
   const lines: MeasuredLine[] = [];
@@ -327,6 +377,14 @@ function breakParagraphLines(
   let lineWidth = 0;
   let maxLineH = 0;
   let lineIdx = 0;
+  let lineSourceStart: number | undefined;
+  let lineSourceEnd: number | undefined;
+
+  const markSource = (tok: Token) => {
+    if (tok.sourceOffset === undefined) return;
+    if (lineSourceStart === undefined) lineSourceStart = tok.sourceOffset;
+    lineSourceEnd = tok.sourceOffset + tok.text.length;
+  };
 
   const pushCurrentLine = () => {
     const indent = lineIdx === 0 ? leftInd + firstDelta : leftInd;
@@ -338,14 +396,20 @@ function breakParagraphLines(
       widthTwips: lineWidth,
       heightTwips: h,
       align,
+      ...(lineSourceStart !== undefined ? { sourceStart: lineSourceStart } : {}),
+      ...(lineSourceEnd !== undefined ? { sourceEnd: lineSourceEnd } : {}),
       runs: currentRuns,
     });
     currentRuns = [];
     lineWidth = 0;
     maxLineH = 0;
+    lineSourceStart = undefined;
+    lineSourceEnd = undefined;
   };
 
   const sameRunStyle = (a: DocxRunSlice, b: DocxRunSlice): boolean =>
+    !a.image &&
+    !b.image &&
     a.fontFamily === b.fontFamily &&
     a.fontSizePt === b.fontSizePt &&
     a.color === b.color &&
@@ -371,6 +435,15 @@ function breakParagraphLines(
     const avail = lineIdx === 0 ? firstLineAvail : baseAvail;
     const tokH = resolveLineHeightTwips(p, tok.slice.fontFamily, tok.slice.fontSizePt);
 
+    if (tok.isImage) {
+      if (currentRuns.length > 0 && lineWidth + tok.widthTwips > avail) pushCurrentLine();
+      currentRuns.push({ ...tok.slice });
+      lineWidth += tok.widthTwips;
+      maxLineH = Math.max(maxLineH, tok.heightTwips ?? tokH);
+      markSource(tok);
+      continue;
+    }
+
     if (tok.isTab) {
       const lineIndent = lineIdx === 0 ? leftInd + firstDelta : leftInd;
       const absX = lineIndent + lineWidth;
@@ -395,10 +468,15 @@ function breakParagraphLines(
     if (!tok.isSpace && currentRuns.length === 0 && tok.widthTwips > avail && tok.text.length > 1) {
       let chunk = '';
       let chunkW = 0;
+      let consumed = 0;
       for (const ch of tok.text) {
         const chW = measurer.measureTwips(ch, tok.slice.fontFamily, tok.slice.fontSizePt, tok.slice.bold, tok.slice.italic);
         if (chunk.length > 0 && chunkW + chW > avail) {
           appendSliceText(tok.slice, chunk);
+          if (tok.sourceOffset !== undefined) {
+            if (lineSourceStart === undefined) lineSourceStart = tok.sourceOffset + consumed - chunk.length;
+            lineSourceEnd = tok.sourceOffset + consumed;
+          }
           lineWidth = chunkW;
           maxLineH = Math.max(maxLineH, tokH);
           pushCurrentLine();
@@ -408,9 +486,14 @@ function breakParagraphLines(
           chunk += ch;
           chunkW += chW;
         }
+        consumed += 1;
       }
       if (chunk.length > 0) {
         appendSliceText(tok.slice, chunk);
+        if (tok.sourceOffset !== undefined) {
+          if (lineSourceStart === undefined) lineSourceStart = tok.sourceOffset + consumed - chunk.length;
+          lineSourceEnd = tok.sourceOffset + consumed;
+        }
         lineWidth += chunkW;
         maxLineH = Math.max(maxLineH, tokH);
       }
@@ -418,6 +501,7 @@ function breakParagraphLines(
     }
 
     appendSliceText(tok.slice, tok.text);
+    markSource(tok);
     lineWidth += tok.widthTwips;
     maxLineH = Math.max(maxLineH, tokH);
   }
@@ -562,6 +646,7 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
       margins,
       graphics,
       lines: [],
+      contentBottomPx: 0,
     };
     pages.push(pageBox);
 
@@ -754,6 +839,8 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
               heightPx: twipsToPx(line.heightTwips),
               align: line.align,
               lastInBlock: lineCursor + k === lines.length - 1,
+              ...(line.sourceStart !== undefined ? { sourceStart: line.sourceStart } : {}),
+              ...(line.sourceEnd !== undefined ? { sourceEnd: line.sourceEnd } : {}),
               runs: line.runs,
             });
             curPg.cursorYTwips += line.heightTwips;
@@ -779,8 +866,16 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
           active = advanceColumnOrPage(chunk.sectionIndex, chunk.spec);
         }
         const curPg = active!;
-        const xTwips = img.placement === 'anchor' ? colLeftTwips(curPg) + inToTwips(img.xIn ?? 0) : colLeftTwips(curPg);
-        const yTwips = img.placement === 'anchor' ? curPg.effMargins.top + inToTwips(img.yIn ?? 0) : curPg.cursorYTwips + (curPg.isTopOfColumn ? 0 : curPg.prevAfterTwips);
+        const relH = img.relativeFromH ?? 'margin';
+        const relV = img.relativeFromV ?? 'margin';
+        const xTwips =
+          img.placement === 'anchor'
+            ? (relH === 'page' ? 0 : colLeftTwips(curPg)) + inToTwips(img.xIn ?? 0)
+            : colLeftTwips(curPg);
+        const yTwips =
+          img.placement === 'anchor'
+            ? (relV === 'page' ? 0 : curPg.effMargins.top) + inToTwips(img.yIn ?? 0)
+            : curPg.cursorYTwips + (curPg.isTopOfColumn ? 0 : curPg.prevAfterTwips);
         curPg.graphics.pushImage({
           x: twipsToPx(xTwips),
           y: twipsToPx(yTwips),
@@ -810,10 +905,17 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
           ...tbl.rows.map((row) => row.cells.reduce((n, cell) => n + (cell.colSpan ?? 1), 0)),
         );
         const equalWidth = Math.floor(active!.colWidthTwips / colCount);
-        const colWidths: number[] =
+        const gridWidths: number[] =
           tbl.colWidthsTwips && tbl.colWidthsTwips.length === colCount
-            ? tbl.colWidthsTwips
+            ? [...tbl.colWidthsTwips]
             : Array.from({ length: colCount }, () => equalWidth);
+        // a real `tblGrid` can be wider than its section's text column; the paper wins, so the
+        // grid is scaled proportionally instead of painting past the page's own margins
+        const gridSum = gridWidths.reduce((a, b) => a + b, 0);
+        const colWidths: number[] =
+          gridSum > active!.colWidthTwips && gridSum > 0
+            ? gridWidths.map((w) => Math.max(240, Math.floor((w * active!.colWidthTwips) / gridSum)))
+            : gridWidths;
         const borderColor = tbl.borderColor ?? '#CBD5E1';
         const borderSizePt = tbl.borderSizePt ?? 0.75;
 
@@ -995,6 +1097,23 @@ export function layoutDocument(model: DocxModel, options: PaginateOptions = {}):
         }
       }
     }
+  }
+
+  // Lowest painted body content per page (used by the continuous GUI to size page gaps).
+  for (const page of pages) {
+    let bottom = 0;
+    for (const line of page.lines) {
+      if (line.blockId.startsWith('hdr-') || line.blockId.startsWith('ftr-')) continue;
+      bottom = Math.max(bottom, line.yPx + line.heightPx);
+    }
+    const g = page.graphics;
+    for (let i = 0; i < g.count; i += 1) {
+      const id = g.elementIdAt(i);
+      if (!id || id.startsWith('page-')) continue;
+      const o = i * 16;
+      bottom = Math.max(bottom, g.f32[o + 1]! + g.f32[o + 3]!);
+    }
+    page.contentBottomPx = bottom;
   }
 
   return { totalPages, pages };

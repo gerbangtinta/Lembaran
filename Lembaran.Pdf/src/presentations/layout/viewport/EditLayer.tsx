@@ -361,7 +361,13 @@ export function EditLayer({
                 {item.text}
               </span>
             ) : (
-              <img className="pdf-edit-image" src={url} alt="" draggable={false} />
+              <img
+                className="pdf-edit-image"
+                src={url}
+                alt=""
+                draggable={false}
+                style={item.opacity !== undefined && item.opacity < 1 ? { opacity: item.opacity } : undefined}
+              />
             )}
             {selected && tool === 'none' && !inlineEdit && (
               <>

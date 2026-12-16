@@ -6,6 +6,7 @@ import { ClearRecents } from '../component/ClearRecents';
 import { CompressCard } from '../component/CompressCard';
 import { InstallButton } from '../component/InstallButton';
 import { MergeCard } from '../component/MergeCard';
+import { ScanCard } from '../component/ScanCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { FolderLibrary } from './FolderLibrary';
@@ -20,6 +21,9 @@ const MergeHistory = lazy(() =>
 const CompressPanel = lazy(() =>
   import('../component/CompressPanel').then((module) => ({ default: module.CompressPanel })),
 );
+const ScanPanel = lazy(() =>
+  import('../component/ScanPanel').then((module) => ({ default: module.ScanPanel })),
+);
 
 /** The hub on a wide screen: one bar to act from, then folder, readers and recents in that order. */
 export function HubShell({
@@ -33,11 +37,14 @@ export function HubShell({
   onRemoveRecent,
   onClearRecents,
   onOpenFolderFile,
+  onOpenAny,
+  onNewDocument,
   onDismissError,
 }: HubShellProps) {
   const [query, setQuery] = useState('');
   const [mergeOpen, setMergeOpen] = useState(false);
   const [compressOpen, setCompressOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
   const appScale = useAppScale();
@@ -106,6 +113,14 @@ export function HubShell({
               PDF, Word, PowerPoint, Excel and CSV, opened in this browser. The file is copied into a
               private store on this device and never uploaded.
             </p>
+            <div className="hub-intro-actions">
+              <button type="button" className="lb-primary" onClick={onOpenAny} disabled={busyId === 'any'}>
+                {busyId === 'any' ? 'Opening…' : 'Open a file'}
+              </button>
+              <button type="button" className="lb-ghost" onClick={onNewDocument}>
+                New document
+              </button>
+            </div>
           </div>
 
           {error !== null && (
@@ -149,7 +164,7 @@ export function HubShell({
           <section className="hub-section" aria-label="Tools">
             <header className="hub-section-head">
               <h2 className="lb-label">Tools</h2>
-              <span className="hub-count">2</span>
+              <span className="hub-count">3</span>
             </header>
             <div className="hub-grid">
               <MergeCard
@@ -158,6 +173,7 @@ export function HubShell({
                 historyEnabled={historyEnabled}
               />
               <CompressCard onOpen={() => setCompressOpen(true)} />
+              <ScanCard onOpen={() => setScanOpen(true)} />
             </div>
           </section>
 
@@ -209,6 +225,12 @@ export function HubShell({
       {compressOpen && (
         <Suspense fallback={null}>
           <CompressPanel folder={folder} onClose={() => setCompressOpen(false)} />
+        </Suspense>
+      )}
+
+      {scanOpen && (
+        <Suspense fallback={null}>
+          <ScanPanel folder={folder} onClose={() => setScanOpen(false)} />
         </Suspense>
       )}
 

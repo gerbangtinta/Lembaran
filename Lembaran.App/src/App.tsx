@@ -9,6 +9,7 @@ import {
   handoffFromFile,
   handoffFromFolderFile,
   loadOpenDocument,
+  openAnyDocument,
   openForReader,
   saveOpenDocument,
   type Handoff,
@@ -35,14 +36,43 @@ export function HubApp() {
   const mobile = useIsMobile();
 
   // a reload — including the full reload Vite sends when a reader's entry module changes —
-  // reopens the document instead of dropping the user on the launcher
+  // reopens the document instead of dropping the user on the launcher. A blank new document
+  // is not a recent: it has no path yet, and the reader's own save will make it one.
   useEffect(() => {
     if (!handoff) {
       clearOpenDocument();
       return;
     }
+    if (handoff.blank) return;
     saveOpenDocument({ readerId: handoff.reader.id, path: handoff.path, name: handoff.name });
   }, [handoff]);
+
+  /** the landing page's Open: any file every reader knows, routed by its actual bytes */
+  const openAny = useCallback(async () => {
+    setBusyId('any');
+    setError(null);
+    try {
+      const result = await openAnyDocument(READERS);
+      if (result) {
+        setHandoff(result);
+        refresh();
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusyId(null);
+    }
+  }, [refresh]);
+
+  /** the landing page's New: the Word editor is also a writer, so New starts a blank document */
+  const newDocument = useCallback(() => {
+    const docs = READERS.find((entry) => entry.id === 'docx');
+    if (!docs || !docs.available) {
+      setError('The Word editor is not built yet.');
+      return;
+    }
+    setHandoff({ reader: docs, path: '', name: 'Document1.docx', blank: true });
+  }, []);
 
   const launch = useCallback(
     async (entry: ReaderEntry) => {
@@ -141,6 +171,8 @@ export function HubApp() {
     onRemoveRecent: removeRecent,
     onClearRecents: clearRecents,
     onOpenFolderFile: (file: FolderFile) => void openFolderFile(file),
+    onOpenAny: () => void openAny(),
+    onNewDocument: newDocument,
     onDismissError: () => setError(null),
   };
 

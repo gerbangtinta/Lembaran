@@ -3,6 +3,7 @@ export {
   frameUrl,
   handoffFromFile,
   handoffFromFolderFile,
+  openAnyDocument,
   openForReader,
   type Handoff,
 } from './handoff';

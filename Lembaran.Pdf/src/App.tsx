@@ -43,6 +43,8 @@ interface Armable {
   aspect: number;
   /** the share of the page width it lands at */
   width: number;
+  /** how much ink sinks into the page: 1 is a pasted sticker, lower is printed-on-paper */
+  opacity?: number;
 }
 
 const clamp01 = (value: number, min = 0, max = 1): number => Math.min(max, Math.max(min, value));
@@ -265,7 +267,14 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
 
   /** The picture goes into the store now and waits for the click that decides where it lands. */
   const armPicture = useCallback(
-    async (blob: Blob, mime: 'image/png' | 'image/jpeg', role: Armable['role'], aspect: number, width: number) => {
+    async (
+      blob: Blob,
+      mime: 'image/png' | 'image/jpeg',
+      role: Armable['role'],
+      aspect: number,
+      width: number,
+      opacity?: number,
+    ) => {
       const id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       try {
         await putBlob(id, blob, mime);
@@ -274,7 +283,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
       }
       setEditTool('none');
       setSelectedItem(null);
-      setPending({ blobId: id, mime, role, aspect, width });
+      setPending({ blobId: id, mime, role, aspect, width, ...(opacity !== undefined ? { opacity } : {}) });
     },
     [],
   );
@@ -290,7 +299,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
           : pick.role === 'signature'
             ? SIGNATURE_WIDTH
             : STAMP_WIDTH;
-      void armPicture(pick.blob, pick.mime, pick.role, pick.aspect, width);
+      void armPicture(pick.blob, pick.mime, pick.role, pick.aspect, width, pick.opacity);
     },
     [armPicture, page],
   );
@@ -319,6 +328,7 @@ export function PdfApp({ source = null, assetBase, apiRef }: Props) {
         ...(blankId ? { blankId } : {}),
         blobId: pending.blobId,
         mime: pending.mime,
+        ...(pending.opacity !== undefined && pending.opacity < 1 ? { opacity: pending.opacity } : {}),
         ...box,
       });
       setPending(null);

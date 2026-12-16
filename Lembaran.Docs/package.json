@@ -9,14 +9,25 @@
     "slug": "docs",
     "name": "Word",
     "blurb": "Paginated DOCX with real page breaks and headers.",
-    "extensions": ["docx"],
-    "mimeTypes": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+    "extensions": [
+      "docx"
+    ],
+    "mimeTypes": [
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ]
   },
   "dependencies": {
     "@lembaran/framework": "*",
     "@lembaran/graphics": "*",
     "@lembaran/ooxml": "*",
-    "@lembaran/ui": "*"
+    "@lembaran/ui": "*",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-view": "^1.44.4"
   },
   "scripts": {
     "dev": "vite --config ../vite.dev.config.ts",

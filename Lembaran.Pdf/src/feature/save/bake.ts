@@ -156,6 +156,7 @@ export async function bake(input: BakeInput): Promise<BakeResult> {
           y: height - (item.y + item.h) * height,
           width: item.w * width,
           height: item.h * height,
+          opacity: item.opacity ?? 1,
         });
       } else if (item.kind === 'text') {
         drawText(target, item, width, height, font);

@@ -54,6 +54,8 @@ export interface ImageItem {
   mime: 'image/png' | 'image/jpeg';
   /** a signature or a stamp is still a picture; the role only changes what the reader calls it */
   role?: 'image' | 'signature' | 'stamp';
+  /** how much ink sinks into the page: 1 is a pasted sticker, lower is printed-on-paper */
+  opacity?: number;
 }
 
 export interface InkItem {

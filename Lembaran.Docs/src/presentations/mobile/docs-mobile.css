@@ -1,34 +1,49 @@
-/* Phone only. Imported by DocsMobileShell, so a desktop stylesheet never carries a phone rule. */
+/* Phone DOCX styles: the read-only Print Layout shell. Only phone rules live here — the shared
+   word-* editor chrome is styled by presentations/docs.css, and what is only re-spaced for a
+   thumb is re-declared here. Imported by DocsMobileShell, never by the desktop shell. */
 
 .docs-mobile-shell {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
+
+.docs-empty-stage {
+  flex: 1;
+}
+
+/* the find strip: full width on a phone, thumb-sized stepping */
 
 .docs-mobile-shell .docs-findbar {
   flex: none;
+  gap: 6px;
+  padding: 6px 10px;
 }
 
 .docs-mobile-shell .docs-findbar input {
-  width: auto;
-  flex: 1;
   max-width: none;
-  min-width: 0;
+  height: var(--lb-tap);
 }
 
 .docs-mobile-shell .docs-findcount {
-  min-width: 40px;
-  white-space: nowrap;
+  font-size: 11px;
 }
 
-.docs-mobile-shell .docs-paper {
-  padding: 12px 0 32px;
+/* the stage: no side padding — the sheet is centred and fit-to-width handles the rest */
+
+.lb-stage-wrap .word-editor {
+  padding: 12px 0 40px;
 }
 
-.docs-mobile-shell .lb-panel {
-  width: auto;
+/* sheets read as paper edges even at small zoom */
+
+.docs-mobile-shell .word-sheet {
+  border-radius: 3px;
+}
+
+/* header/footer edit zones are desktop affordances; nothing to tap here */
+
+.docs-mobile-shell .word-hf-zone {
+  display: none;
 }

@@ -9,6 +9,8 @@ import { DocsApp } from './App';
 const params = new URLSearchParams(location.search);
 const path = params.get('path');
 const name = params.get('name') ?? 'document.docx';
+// `?new=1` opens straight into a blank editable document — the hub's New button points here.
+const autoNew = params.get('new') === '1';
 
 const source = path
   ? {
@@ -25,7 +27,7 @@ if (!container) throw new Error('#root is missing from index.html');
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <DocsApp source={source} />
+      <DocsApp source={source} autoNew={autoNew} />
     </ThemeProvider>
   </StrictMode>,
 );

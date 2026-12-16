@@ -7,6 +7,7 @@ import { ClearRecents } from '../component/ClearRecents';
 import { CompressCard } from '../component/CompressCard';
 import { InstallButton } from '../component/InstallButton';
 import { MergeCard } from '../component/MergeCard';
+import { ScanCard } from '../component/ScanCard';
 import { UpdateBar } from '../component/UpdateBar';
 import { recentSource, SOURCE_LABEL } from '../sources';
 import { MobileFolderList } from './MobileFolderList';
@@ -20,6 +21,9 @@ const MergeHistory = lazy(() =>
 );
 const MobileCompressPanel = lazy(() =>
   import('./MobileCompressPanel').then((module) => ({ default: module.MobileCompressPanel })),
+);
+const MobileScanPanel = lazy(() =>
+  import('./MobileScanPanel').then((module) => ({ default: module.MobileScanPanel })),
 );
 
 type Tab = 'readers' | 'folder' | 'tools' | 'recent';
@@ -36,12 +40,15 @@ export function HubMobileShell({
   onRemoveRecent,
   onClearRecents,
   onOpenFolderFile,
+  onOpenAny,
+  onNewDocument,
   onDismissError,
 }: HubShellProps) {
   const [tab, setTab] = useState<Tab>('readers');
   const [query, setQuery] = useState('');
   const [mergeOpen, setMergeOpen] = useState(false);
   const [compressOpen, setCompressOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const wanted = query.trim().toLowerCase();
   const historyEnabled =
@@ -142,6 +149,14 @@ export function HubMobileShell({
       <main className="hub-main">
         {tab === 'readers' && (
           <section aria-label="Readers">
+            <div className="hub-intro-actions">
+              <button type="button" className="lb-primary" onClick={onOpenAny} disabled={busyId === 'any'}>
+                {busyId === 'any' ? 'Opening…' : 'Open a file'}
+              </button>
+              <button type="button" className="lb-ghost" onClick={onNewDocument}>
+                New document
+              </button>
+            </div>
             {readers.length === 0 ? (
               <p className="hub-note">No reader matches “{query}”.</p>
             ) : (
@@ -179,6 +194,7 @@ export function HubMobileShell({
                 historyEnabled={historyEnabled}
               />
               <CompressCard onOpen={() => setCompressOpen(true)} />
+              <ScanCard onOpen={() => setScanOpen(true)} />
             </div>
           </section>
         )}
@@ -237,6 +253,12 @@ export function HubMobileShell({
       {compressOpen && (
         <Suspense fallback={null}>
           <MobileCompressPanel folder={folder} onClose={() => setCompressOpen(false)} />
+        </Suspense>
+      )}
+
+      {scanOpen && (
+        <Suspense fallback={null}>
+          <MobileScanPanel folder={folder} onClose={() => setScanOpen(false)} />
         </Suspense>
       )}
 

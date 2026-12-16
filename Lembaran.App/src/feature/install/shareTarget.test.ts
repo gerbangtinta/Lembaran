@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 interface ShareApi {
   slugForFile(name: string, mime: string): string | null;
-  routeForShare(name: string, mime: string, opfsPath: string): string;
+  sniffFormat(bytes: Uint8Array): string | null;
+  routeForShare(name: string, mime: string, opfsPath: string, sniffedSlug?: string | null): string;
 }
 
 function loadShareHelper(): ShareApi {
@@ -50,5 +51,19 @@ describe('share_target format routing', () => {
     expect(share.routeForShare('photo.png', 'image/png', opfs)).toBe('/');
     expect(share.routeForShare('', '', opfs)).toBe('/');
     expect(share.routeForShare('invoice.pdf', 'application/pdf', '')).toBe('/');
+  });
+
+  it('routes by the bytes before the name: a renamed file reaches the reader that can parse it', () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    const opfs = 'lembaran/sources/renamed.bin';
+    // an Office file renamed to .pdf opens the Word reader, not the PDF reader
+    expect(share.routeForShare('renamed.pdf', 'application/pdf', opfs, 'docs')).toBe(
+      '/docs/?path=lembaran%2Fsources%2Frenamed.bin&name=renamed.pdf',
+    );
+    expect(share.sniffFormat(pdfBytes)).toBe('pdf');
+    // a plain ZIP that is not an Office package sniffs to nothing and falls back to the name
+    const zip = new Uint8Array(32);
+    zip.set([0x50, 0x4b, 0x03, 0x04], 0);
+    expect(share.sniffFormat(zip)).toBeNull();
   });
 });

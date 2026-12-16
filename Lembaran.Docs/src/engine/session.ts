@@ -113,6 +113,26 @@ export class DocxEngineSession {
     return new DocxEngineSession(model, pkg);
   }
 
+  /** Swap the canonical model (after the editing surface converts a ProseMirror doc); keeps the package. */
+  replaceModel(next: DocxModel): void {
+    this.model.defaultFont = next.defaultFont;
+    this.model.defaultFontSizePt = next.defaultFontSizePt;
+    this.model.pageColor = next.pageColor;
+    this.model.title = next.title;
+    this.model.author = next.author;
+    this.model.section = next.section;
+    this.model.blocks = next.blocks;
+  }
+
+  /** Resolve a media reference (block or inline picture) to a data URL for display. */
+  async mediaDataUrl(source: { mediaPath?: string; dataUrl?: string }): Promise<string | null> {
+    if (source.dataUrl) return source.dataUrl;
+    if (!source.mediaPath || !this.pkg) return null;
+    const bytes = await this.pkg.readBytes(source.mediaPath);
+    if (!bytes) return null;
+    return encodeDataUrl(mimeFromPath(source.mediaPath), bytes);
+  }
+
   private nextId(prefix: string): string {
     return `gen-${prefix}-${this.idSeq++}`;
   }

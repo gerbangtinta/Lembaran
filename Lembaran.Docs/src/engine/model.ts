@@ -71,11 +71,43 @@ export interface DocxRunStyle {
   letterSpacingPt?: number;
 }
 
+export type DocxAnchorRelativeFromH = 'margin' | 'page' | 'column';
+export type DocxAnchorRelativeFromV = 'margin' | 'page' | 'paragraph';
+export type DocxImageWrap = 'square' | 'tight' | 'through' | 'topAndBottom' | 'behind';
+
+export interface DocxImageBase {
+  /** Existing OPC media path (e.g. `word/media/image1.png`) for zero-copy preservation. */
+  mediaPath?: string;
+  /** Data URL for newly inserted or destructively cropped images. */
+  dataUrl?: string;
+  widthIn: number;
+  heightIn: number;
+  alt?: string;
+  placement?: 'inline' | 'anchor';
+  xIn?: number;
+  yIn?: number;
+  relativeFromH?: DocxAnchorRelativeFromH;
+  relativeFromV?: DocxAnchorRelativeFromV;
+  wrap?: DocxImageWrap;
+  rotationDeg?: number;
+  /** Non-destructive OOXML `<a:srcRect>` crop (0..1 per edge). */
+  crop?: ImageCropRect;
+  borderColor?: string;
+  borderWidthPt?: number;
+}
+
+export interface DocxInlineImage extends DocxImageBase {
+  /** Stable identity for an inline picture inside a paragraph (bridge/UI). */
+  id?: string;
+}
+
 export interface DocxRun {
   text: string;
   style?: DocxRunStyle;
   /** Dynamic Word field (e.g. page number in headers/footers). */
   field?: 'PAGE' | 'NUMPAGES';
+  /** An inline picture occupying this run's position in the paragraph flow. */
+  image?: DocxInlineImage;
 }
 
 export type DocxHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -118,24 +150,9 @@ export interface DocxParagraphBlock {
   style?: DocxParagraphStyle;
 }
 
-export interface DocxImageBlock {
+export interface DocxImageBlock extends DocxImageBase {
   kind: 'image';
   id: string;
-  /** Existing OPC media path (e.g. `word/media/image1.png`) for zero-copy preservation. */
-  mediaPath?: string;
-  /** Data URL for newly inserted or destructively cropped images. */
-  dataUrl?: string;
-  widthIn: number;
-  heightIn: number;
-  alt?: string;
-  placement?: 'inline' | 'anchor';
-  xIn?: number;
-  yIn?: number;
-  rotationDeg?: number;
-  /** Non-destructive OOXML `<a:srcRect>` crop (0..1 per edge). */
-  crop?: ImageCropRect;
-  borderColor?: string;
-  borderWidthPt?: number;
 }
 
 export interface DocxTableCell {

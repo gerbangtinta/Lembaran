@@ -20,6 +20,7 @@ import {
   resolvePaperSize,
   type DocxAlign,
   type DocxBlock,
+  type DocxImageBase,
   type DocxImageBlock,
   type DocxModel,
   type DocxParagraphBlock,
@@ -128,7 +129,7 @@ class BuildContext {
     return this.nextDocPrId++;
   }
 
-  registerImage(img: DocxImageBlock, existingPkg?: OpcPackage): string | null {
+  registerImage(img: DocxImageBase, existingPkg?: OpcPackage): string | null {
     if (img.dataUrl) {
       const decoded = decodeDataUrl(img.dataUrl);
       if (!decoded) return null;
@@ -190,17 +191,21 @@ function alignVal(align: DocxAlign | undefined): string | null {
   return align === 'justify' ? 'both' : align;
 }
 
-function serializeRun(run: DocxRun): string {
+function serializeRun(run: DocxRun, ctx: BuildContext, existingPkg?: OpcPackage): string {
   const s = run.style;
   const rPrParts: string[] = [];
   if (s?.fontFamily) {
     const f = escapeXml(s.fontFamily);
     rPrParts.push(`<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`);
   }
-  if (s?.bold) rPrParts.push('<w:b/>');
-  if (s?.italic) rPrParts.push('<w:i/>');
-  if (s?.underline) rPrParts.push('<w:u w:val="single"/>');
-  if (s?.strike) rPrParts.push('<w:strike/>');
+  if (s?.bold === true) rPrParts.push('<w:b/>');
+  else if (s?.bold === false) rPrParts.push('<w:b w:val="0"/>');
+  if (s?.italic === true) rPrParts.push('<w:i/>');
+  else if (s?.italic === false) rPrParts.push('<w:i w:val="0"/>');
+  if (s?.underline === true) rPrParts.push('<w:u w:val="single"/>');
+  else if (s?.underline === false) rPrParts.push('<w:u w:val="none"/>');
+  if (s?.strike === true) rPrParts.push('<w:strike/>');
+  else if (s?.strike === false) rPrParts.push('<w:strike w:val="0"/>');
   if (s?.color) rPrParts.push(`<w:color w:val="${normalizeHexColor(s.color)}"/>`);
   if (s?.fontSizePt && s.fontSizePt > 0) {
     const halfPts = Math.round(s.fontSizePt * 2);
@@ -222,6 +227,12 @@ function serializeRun(run: DocxRun): string {
       `<w:r>${rPr}<w:t>${escapeXml(run.text || '1')}</w:t></w:r>` +
       `<w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r>`
     );
+  }
+
+  if (run.image) {
+    const drawing = buildDrawingXml(run.image, ctx, existingPkg);
+    if (drawing) return `<w:r>${rPr}${drawing}</w:r>`;
+    return '';
   }
 
   const parts = run.text.split('\t');
@@ -353,18 +364,18 @@ function serializeParagraph(
   }
 
   const pPr = pPrParts.length > 0 ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
-  const runsXml = p.runs.map(serializeRun).join('');
+  const runsXml = p.runs.map((run) => serializeRun(run, ctx, existingPkg)).join('');
   const trailingBreak = s?.pageBreakAfter ? '<w:r><w:br w:type="page"/></w:r>' : '';
   return `<w:p>${pPr}${runsXml}${trailingBreak}</w:p>`;
 }
 
-function serializeImage(img: DocxImageBlock, ctx: BuildContext, existingPkg?: OpcPackage): string {
+function buildDrawingXml(img: DocxImageBase, ctx: BuildContext, existingPkg?: OpcPackage): string | null {
   const rId = ctx.registerImage(img, existingPkg);
-  if (!rId) return '<w:p/>';
+  if (!rId) return null;
   const cx = inToEmu(img.widthIn);
   const cy = inToEmu(img.heightIn);
   const docPrId = ctx.allocDocPrId();
-  const name = escapeXml(img.alt ?? img.id);
+  const name = escapeXml(img.alt ?? 'Picture');
   const cropXml = cropToSrcRectXml(img.crop);
   const rotAttr = img.rotationDeg ? ` rot="${Math.round(img.rotationDeg * 60_000)}"` : '';
   const borderXml =
@@ -381,19 +392,41 @@ function serializeImage(img: DocxImageBlock, ctx: BuildContext, existingPkg?: Op
     `<pic:spPr><a:xfrm${rotAttr}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${borderXml}</pic:spPr>` +
     `</pic:pic></a:graphicData></a:graphic>`;
 
-  const inner =
-    img.placement === 'anchor'
-      ? `<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-        `<wp:simplePos x="0" y="0"/>` +
-        `<wp:positionH relativeFrom="margin"><wp:posOffset>${inToEmu(img.xIn ?? 0)}</wp:posOffset></wp:positionH>` +
-        `<wp:positionV relativeFrom="margin"><wp:posOffset>${inToEmu(img.yIn ?? 0)}</wp:posOffset></wp:positionV>` +
-        `<wp:extent cx="${cx}" cy="${cy}"/><wp:wrapSquare wrapText="bothSides"/>` +
-        `<wp:docPr id="${docPrId}" name="${name}"/>${graphic}</wp:anchor>`
-      : `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
-        `<wp:extent cx="${cx}" cy="${cy}"/>` +
-        `<wp:docPr id="${docPrId}" name="${name}"/>${graphic}</wp:inline>`;
+  if (img.placement === 'anchor') {
+    const relH = img.relativeFromH ?? 'margin';
+    const relV = img.relativeFromV ?? 'margin';
+    const wrap = img.wrap ?? 'square';
+    const behindDoc = wrap === 'behind' ? '1' : '0';
+    const wrapXml =
+      wrap === 'behind'
+        ? '<wp:wrapNone/>'
+        : wrap === 'topAndBottom'
+          ? '<wp:wrapTopAndBottom/>'
+          : wrap === 'tight'
+            ? '<wp:wrapTight wrapText="bothSides"/>'
+            : wrap === 'through'
+              ? '<wp:wrapThrough wrapText="bothSides"/>'
+              : '<wp:wrapSquare wrapText="bothSides"/>';
+    return (
+      `<w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251658240" behindDoc="${behindDoc}" locked="0" layoutInCell="1" allowOverlap="1">` +
+      `<wp:simplePos x="0" y="0"/>` +
+      `<wp:positionH relativeFrom="${relH}"><wp:posOffset>${inToEmu(img.xIn ?? 0)}</wp:posOffset></wp:positionH>` +
+      `<wp:positionV relativeFrom="${relV}"><wp:posOffset>${inToEmu(img.yIn ?? 0)}</wp:posOffset></wp:positionV>` +
+      `<wp:extent cx="${cx}" cy="${cy}"/>${wrapXml}` +
+      `<wp:docPr id="${docPrId}" name="${name}"/>${graphic}</wp:anchor></w:drawing>`
+    );
+  }
+  return (
+    `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${cx}" cy="${cy}"/>` +
+    `<wp:docPr id="${docPrId}" name="${name}"/>${graphic}</wp:inline></w:drawing>`
+  );
+}
 
-  return `<w:p><w:r><w:drawing>${inner}</w:drawing></w:r></w:p>`;
+function serializeImage(img: DocxImageBlock, ctx: BuildContext, existingPkg?: OpcPackage): string {
+  const drawing = buildDrawingXml(img, ctx, existingPkg);
+  if (!drawing) return '<w:p/>';
+  return `<w:p><w:r>${drawing}</w:r></w:p>`;
 }
 
 function serializeTable(tbl: DocxTableBlock, ctx: BuildContext, existingPkg?: OpcPackage): string {

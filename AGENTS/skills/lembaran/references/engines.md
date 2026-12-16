@@ -8,7 +8,8 @@ Re-measure before contradicting a number here.
 | Format | Engine | Version | License | Payload | Boundary |
 | --- | --- | --- | --- | --- | --- |
 | PDF | `pdfjs-dist` | 6.5.438 | Apache-2.0 | 1.71 MB → 0.50 MB | worker; canvas + text layer |
-| DOCX | `@betteroffice/docx` | 0.5.1 | Apache-2.0 | 10.65 MB → 4.03 MB | worker; parse → layout → paint |
+| DOCX | in-repo `Lembaran.Docs/src/engine` (no third-party renderer) | 0.1.4-alpha | GPL-3.0-only (same project) | reader 748.3 KB → 231.2 KB gzip JS | main thread beside the editing flow for now (worker seam is a plan item); parse → paginate → continuous PM flow |
+| DOCX editing core | `prosemirror-model/state/view/keymap/commands/history/tables` | 1.25.13 / 1.4.4 / 1.44.4 / 1.2.3 / 1.7.2 / 1.5.3 / 1.8.5 | MIT | 270.0 KB → 83.0 KB gzip (minified ESM bundle of the seven) | main thread; the document model, native caret/selection, undo history and table editing on one continuous flow — primitives only, no editor GUI, so no contamination of ours |
 | PPTX | `@betteroffice/pptx` | 0.5.1 | Apache-2.0 | 6.01 MB → 2.34 MB | worker; `layoutSlide` → `paintSlide` |
 | XLSX | `@betteroffice/xlsx` | 0.5.1 | Apache-2.0 | 7.23 MB → 2.84 MB | worker; `displayList(viewport)` → `paintDisplayList` |
 | CSV | `papaparse` | 5.7.1 | MIT | 19 KB → 7 KB | worker parse; own virtualized grid |
@@ -38,6 +39,7 @@ Re-measure before contradicting a number here.
 | `hyperformula` | GPL-3.0-only | Would put copyleft on the spreadsheet core; unnecessary once the engine calculates. |
 | MuPDF | AGPL-3.0 | Commercial licence otherwise; pdf.js is Apache-2.0 and sufficient. |
 | `docx-preview` | Apache-2.0 | Shipped the read-only Word reader in 0.1.0, removed in 0.1.4-alpha: it re-flowed DOCX as HTML (offices documented by measured page height), could not edit, and pulled `jszip`. Replaced by the in-repo `Lembaran.Docs/src/engine/`; keep only as a cautionary reference. |
+| CKEditor 5 / SuperDoc | GPL-2.0+ / unresolved | Real Word-like editors, but a full GUI arrives with them: adopting one imports a design language we do not control, and CKEditor's GPL reaches the combined work. Only permissive, primitives-only packages were learned from — hence MIT ProseMirror with our own ribbon, ruler and shells. |
 | SheetJS CE | Apache-2.0 | Parses XLSX but does not render it, so the grid is still ours to write. |
 
 **A licence has no performance property.** C++→WASM is not automatically fast; in a browser the runtime

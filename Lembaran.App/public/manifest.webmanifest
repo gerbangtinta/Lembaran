@@ -13,6 +13,21 @@
   "lang": "en",
   "dir": "ltr",
   "categories": ["productivity", "utilities"],
+  "file_handlers": [
+    {
+      "name": "Open a document",
+      "action": "/",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel.sheet.macroEnabled.12": [".xlsm"],
+        "text/csv": [".csv"],
+        "text/tab-separated-values": [".tsv"]
+      }
+    }
+  ],
   "share_target": {
     "action": "/share",
     "method": "POST",

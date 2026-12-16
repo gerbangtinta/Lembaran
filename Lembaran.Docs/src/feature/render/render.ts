@@ -26,6 +26,20 @@ export async function openDocx(bytes: Uint8Array): Promise<OpenedDocx> {
   return { session, layout, measurer };
 }
 
+/**
+ * A brand-new blank document: one empty paragraph on a default A4 section. Fonts are warmed for the
+ * same reason as `openDocx` — the measurer must see the exact faces the DOM will paint.
+ */
+export async function newBlankDocx(): Promise<OpenedDocx> {
+  await loadStandardFonts().catch(() => undefined);
+  const session = DocxEngineSession.create({
+    blocks: [{ kind: 'paragraph', id: 'blank-para-1', runs: [{ text: '' }] }],
+  });
+  const measurer = createCanvasTextMeasurer();
+  const layout = session.paginate({ measurer });
+  return { session, layout, measurer };
+}
+
 /** Re-flow after an edit: unchanged paragraphs come back from the block layout cache. */
 export function relayout(session: DocxEngineSession, measurer: TextMeasurer): DocxDocumentLayout {
   return session.paginate({ measurer });

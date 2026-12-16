@@ -16,5 +16,9 @@ export interface HubShellProps {
   /** forgets every recent and reclaims the copies Lembaran stored on this device */
   onClearRecents(): void;
   onOpenFolderFile(entry: FolderFile): void;
+  /** the landing page's Open: any file every reader knows, routed by its actual bytes */
+  onOpenAny(): void;
+  /** the landing page's New: a blank document in the writer reader (Word today) */
+  onNewDocument(): void;
   onDismissError(): void;
 }

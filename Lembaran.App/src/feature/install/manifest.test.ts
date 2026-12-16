@@ -17,6 +17,12 @@ interface ShareTargetFile {
   accept: string[];
 }
 
+interface FileHandler {
+  name: string;
+  action: string;
+  accept: Record<string, string[]>;
+}
+
 interface Manifest {
   name: string;
   short_name: string;
@@ -26,6 +32,7 @@ interface Manifest {
   theme_color: string;
   background_color: string;
   icons: Icon[];
+  file_handlers?: FileHandler[];
   share_target?: {
     action: string;
     method: string;
@@ -92,5 +99,16 @@ describe('manifest.webmanifest', () => {
     expect(fileParam?.accept).toContain('.pptx');
     expect(fileParam?.accept).toContain('.xlsx');
     expect(fileParam?.accept).toContain('.csv');
+  });
+
+  it('declares file_handlers so the OS can open files with Lembaran', () => {
+    expect(manifest.file_handlers?.length).toBeGreaterThanOrEqual(1);
+    const handler = manifest.file_handlers?.[0];
+    expect(handler?.action).toBe('/');
+    // every extension the share target accepts is also one the OS may hand us
+    const accepted = Object.values(handler?.accept ?? {}).flat();
+    for (const extension of ['.pdf', '.docx', '.pptx', '.xlsx', '.csv', '.tsv']) {
+      expect(accepted).toContain(extension);
+    }
   });
 });

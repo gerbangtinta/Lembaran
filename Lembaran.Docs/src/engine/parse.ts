@@ -17,7 +17,11 @@ import {
   type DocxBlock,
   type DocxHeaderFooter,
   type DocxHeadingLevel,
+  type DocxAnchorRelativeFromH,
+  type DocxAnchorRelativeFromV,
+  type DocxImageBase,
   type DocxImageBlock,
+  type DocxImageWrap,
   type DocxMargins,
   type DocxModel,
   type DocxParagraphBlock,
@@ -71,10 +75,14 @@ function parseRunStyleFromRPr(rPr: string): DocxRunStyle {
     if (family) style.fontFamily = family;
   }
 
-  if (/<w:b(?:\s|\/|>)/.test(rPr) && !/<w:b\s+w:val="0"/.test(rPr)) style.bold = true;
-  if (/<w:i(?:\s|\/|>)/.test(rPr) && !/<w:i\s+w:val="0"/.test(rPr)) style.italic = true;
-  if (/<w:u\b/.test(rPr) && !/<w:u\s+w:val="none"/.test(rPr)) style.underline = true;
-  if (/<w:strike(?:\s|\/|>)/.test(rPr) && !/<w:strike\s+w:val="0"/.test(rPr)) style.strike = true;
+  if (/<w:b\s+w:val="0"/.test(rPr)) style.bold = false;
+  else if (/<w:b(?:\s|\/|>)/.test(rPr)) style.bold = true;
+  if (/<w:i\s+w:val="0"/.test(rPr)) style.italic = false;
+  else if (/<w:i(?:\s|\/|>)/.test(rPr)) style.italic = true;
+  if (/<w:u\s+w:val="none"/.test(rPr)) style.underline = false;
+  else if (/<w:u\b/.test(rPr)) style.underline = true;
+  if (/<w:strike\s+w:val="0"/.test(rPr)) style.strike = false;
+  else if (/<w:strike(?:\s|\/|>)/.test(rPr)) style.strike = true;
 
   const vert = rPr.match(/<w:vertAlign\b([^>]*)\/?>/)?.[1];
   if (vert) {
@@ -137,7 +145,7 @@ function parseRun(runXml: string): DocxRun | null {
  *  - complex fields (`fldChar begin` → `instrText` → `separate` → result → `end`) attach the field
  *    kind to the result run, so `PAGE`/`NUMPAGES` resolve per page instead of freezing at "1".
  */
-function parseRunsWithFields(pXml: string): DocxRun[] {
+function parseRunsWithFields(pXml: string, baseId: string, rels: Map<string, string>): DocxRun[] {
   const normalized = pXml.replace(/<w:fldSimple\b([^>]*)>([\s\S]*?)<\/w:fldSimple>/g, (_all, attrs: string, inner: string) => {
     const instr = readAttr(attrs, 'w:instr') ?? '';
     return (
@@ -184,6 +192,13 @@ function parseRunsWithFields(pXml: string): DocxRun[] {
         instrText += unescapeXml(m[1] ?? '');
       }
       continue;
+    }
+    if (body.includes('<w:drawing>') && body.includes('<a:blip')) {
+      const geometry = drawingGeometry(body, rels);
+      runs.push({
+        text: '',
+        image: { ...geometry, id: `${baseId}-inline-${runs.length}` },
+      });
     }
     const parsed = parseRun(body);
     if (!parsed) continue;
@@ -595,7 +610,7 @@ async function loadHeaderFooterRefs(
 
 /* ---------- paragraphs, tables, drawings ---------- */
 
-function parseDrawing(pXml: string, id: string, rels: Map<string, string>): DocxImageBlock {
+function drawingGeometry(pXml: string, rels: Map<string, string>): DocxImageBase {
   const extent = pXml.match(/<wp:extent\b([^>]*)\/?>/)?.[1] ?? '';
   const cx = Number(readAttr(extent, 'cx')) || 1_828_800;
   const cy = Number(readAttr(extent, 'cy')) || 1_371_600;
@@ -614,6 +629,30 @@ function parseDrawing(pXml: string, id: string, rels: Map<string, string>): Docx
     const offset = block.match(/<wp:posOffset>\s*(-?\d+)\s*<\/wp:posOffset>/)?.[1];
     return offset ? emuToIn(Number(offset)) : 0;
   };
+  const readRelativeFrom = (axis: 'H' | 'V'): string | undefined => {
+    const header = pXml.match(new RegExp(`<wp:position${axis}\\b([^>]*)>`))?.[1];
+    return header ? readAttr(header, 'relativeFrom') : undefined;
+  };
+
+  let relativeFromH: DocxAnchorRelativeFromH | undefined;
+  let relativeFromV: DocxAnchorRelativeFromV | undefined;
+  if (placement === 'anchor') {
+    const rh = readRelativeFrom('H');
+    relativeFromH = rh === 'page' || rh === 'column' ? rh : 'margin';
+    const rv = readRelativeFrom('V');
+    relativeFromV = rv === 'page' || rv === 'paragraph' ? rv : 'margin';
+  }
+
+  let wrap: DocxImageWrap | undefined;
+  if (placement === 'anchor') {
+    const anchorHeader = pXml.match(/<wp:anchor\b([^>]*)>/)?.[1] ?? '';
+    const behind = readAttr(anchorHeader, 'behindDoc') === '1';
+    if (behind || pXml.includes('<wp:wrapNone')) wrap = 'behind';
+    else if (pXml.includes('<wp:wrapTopAndBottom')) wrap = 'topAndBottom';
+    else if (pXml.includes('<wp:wrapTight')) wrap = 'tight';
+    else if (pXml.includes('<wp:wrapThrough')) wrap = 'through';
+    else wrap = 'square';
+  }
 
   const xfrm = pXml.match(/<a:xfrm\b([^>]*)>/)?.[1];
   const rotAttr = xfrm ? readAttr(xfrm, 'rot') : undefined;
@@ -633,18 +672,28 @@ function parseDrawing(pXml: string, id: string, rels: Map<string, string>): Docx
   }
 
   return {
-    kind: 'image',
-    id,
     ...(mediaPath ? { mediaPath } : {}),
     widthIn: emuToIn(cx),
     heightIn: emuToIn(cy),
     ...(alt ? { alt } : {}),
     placement,
-    ...(placement === 'anchor' ? { xIn: readAxisOffset('H'), yIn: readAxisOffset('V') } : {}),
+    ...(placement === 'anchor'
+      ? {
+          xIn: readAxisOffset('H'),
+          yIn: readAxisOffset('V'),
+          ...(relativeFromH ? { relativeFromH } : {}),
+          ...(relativeFromV ? { relativeFromV } : {}),
+          ...(wrap ? { wrap } : {}),
+        }
+      : {}),
     ...(rotationDeg ? { rotationDeg } : {}),
     ...(crop ? { crop } : {}),
     ...(borderColor && borderWidthPt ? { borderColor, borderWidthPt } : {}),
   };
+}
+
+function parseDrawing(pXml: string, id: string, rels: Map<string, string>): DocxImageBlock {
+  return { kind: 'image', id, ...drawingGeometry(pXml, rels) };
 }
 
 interface ParseContext {
@@ -655,11 +704,19 @@ interface ParseContext {
 
 function parseParagraph(pXml: string, id: string, ctx: ParseContext): DocxBlock {
   if (pXml.includes('<w:drawing>') && pXml.includes('<a:blip')) {
-    return parseDrawing(pXml, id, ctx.rels);
+    // A paragraph that is only a drawing stays a block picture (keeps existing ids/tests);
+    // text mixed with inline pictures parses as runs where the picture is an inline image run.
+    const withoutDrawings = pXml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, '');
+    const otherText = parseRunsWithFields(withoutDrawings, id, ctx.rels)
+      .map((r) => r.text)
+      .join('')
+      .trim();
+    if (otherText.length === 0) return parseDrawing(pXml, id, ctx.rels);
   }
 
   const pPr = pXml.match(/<w:pPr>([\s\S]*?)<\/w:pPr>/)?.[1] ?? '';
-  const sectMatch = pPr.match(/<w:sectPr>([\s\S]*?)<\/w:sectPr>/);
+  // Word writes rsid attributes on the tag (`<w:sectPr w:rsidR="…">`) — the tag itself is not bare
+  const sectMatch = pPr.match(/<w:sectPr[^>]*>([\s\S]*?)<\/w:sectPr>/);
   if (sectMatch) {
     return { kind: 'sectionBreak', id, section: parseSectPr(sectMatch[1]!) };
   }
@@ -716,7 +773,7 @@ function parseParagraph(pXml: string, id: string, ctx: ParseContext): DocxBlock 
   }
   if (Object.keys(inherited).length > 0) style.inherited = inherited;
 
-  const runs = parseRunsWithFields(pXml);
+  const runs = parseRunsWithFields(pXml, id, ctx.rels);
 
   return {
     kind: 'paragraph',
@@ -945,7 +1002,7 @@ export async function parseDocx(bytes: Uint8Array): Promise<{ model: DocxModel; 
     const block = parseParagraph(entry.xml, `p-${idx}`, ctx);
     if (block.kind === 'sectionBreak') {
       // Intermediate section breaks may carry their own header/footer references.
-      const sectMatch = entry.xml.match(/<w:sectPr>([\s\S]*?)<\/w:sectPr>/);
+      const sectMatch = entry.xml.match(/<w:sectPr[^>]*>([\s\S]*?)<\/w:sectPr>/);
       if (sectMatch) {
         const hf = await loadHeaderFooterRefs(sectMatch[1]!, pkg, rels, styles, numbering);
         if (hf.headers) block.section.headers = hf.headers;

@@ -4,12 +4,18 @@ import { clearPreviews, configureCloud } from '@lembaran/framework';
 import { ThemeProvider } from '@lembaran/ui';
 import '@lembaran/ui/theme.css';
 import { bootPwa } from './feature/install';
+import { consumeLaunchQueue } from './feature/launch';
 import './presentations/hub.css';
 import { HubApp } from './App';
 
 // Before the first render: the browser may offer installation before React has mounted, and the
 // offering is only replayable if it was caught and kept.
 bootPwa();
+
+// An OS "open with Lembaran" launch queues its file until a consumer claims it; registering
+// before the first render means the queued launch is never dropped. The consumer sniffs the
+// bytes and routes to whichever reader the file actually is.
+consumeLaunchQueue();
 
 // a preview left behind by a reload is dead weight; the merged file itself is in the folder
 void clearPreviews();

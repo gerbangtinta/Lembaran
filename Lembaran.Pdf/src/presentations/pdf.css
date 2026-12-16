@@ -1679,3 +1679,58 @@
 .pdf-autosave-state {
   min-width: 18px;
 }
+
+/* ---- uploaded-signature conditioning: auto paper removal + ink sliders ---- */
+
+.pdf-ink-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdf-ink-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  border: 1px solid var(--lb-border);
+  border-radius: 8px;
+  /* the checkerboard says "transparent" the way every image editor does */
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--lb-text) 10%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--lb-text) 10%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--lb-text) 10%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--lb-text) 10%, transparent) 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  padding: 10px;
+}
+
+.pdf-ink-preview img {
+  max-width: 100%;
+  max-height: 220px;
+}
+
+.pdf-ink-wait {
+  font-size: 13px;
+  color: var(--lb-text-dim);
+}
+
+.pdf-ink-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+}
+
+.pdf-ink-slider {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pdf-ink-slider input[type='range'] {
+  width: 100%;
+  accent-color: var(--lb-accent);
+}

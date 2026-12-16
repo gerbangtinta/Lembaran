@@ -1,4 +1,4 @@
-# Lembaran build plan
+﻿# Lembaran build plan
 
 The masterplan, by version. A version is a release; inside it a section is a rule about the app,
 written in the present tense, and the checkboxes are the work that makes the rule true. The open
@@ -9,7 +9,7 @@ record, with its checked boxes and its struck-through audit trail intact.
 | --- | --- | --- |
 | `0.1.4-alpha` — 2026-12-15 | open | Word-like DOCX GUI on the in-repo engine: render, ruler/outline, edit (formatting, table builder, picture position), surgical save, phone read shell |
 | `0.1.3-alpha` — 2026-12-15 | open | Headless engines only (no UI): Raw WGSL True-DOD Graphics, Direct Binary OPC/ZIP Patcher, DOCX Engine, PPTX + Excel Engine |
-| `0.1.0-alpha` — 2026-11-24 | open | A · B · C · D1–D5 (read-only readers, in order) |
+| `0.1.0-alpha` — 2026-11-24 | open | A Â· B Â· C Â· D1–D5 (read-only readers, in order) |
 
 A version closes when its boxes are ticked; a new one opens only when the user names it, and the
 heading date is the day it was named. Order matters where noted. **One format at a time**: a chunk is
@@ -24,39 +24,15 @@ and an edit mode whose formatting ribbon, table builder and picture controls sav
 `.docx` by binary patch so the format is never broken. No new third-party dependency; the GUI lives
 in `Lembaran.Docs`.
 
-- [x] **Engine render path replaces `docx-preview`.** `feature/render/` opens the engine session
-      (`DocxEngineSession.open()` → `paginate({ measurer: createCanvasTextMeasurer() })`), lays out
-      every page at its own twip size and paints the flat True-DOD `PrimitiveBuffer` (page sheet,
-      paragraph shading, table cells/borders, cropped pictures) to a per-page canvas through
-      `createDodSurface(..., { preferBackend: 'canvas2d' })`; locked DOM text lines (runs, styles,
-      lists, tab spacers, `PAGE`/`NUMPAGES`) sit above it for selection and crisp zoom. Every page
-      selects the Canvas 2D tier on purpose: the GPU tiers reserve a 64-layer 1024² texture array
-      (~256 MB) per canvas, which a multi-page document would multiply past GPU memory and the
-      browser's context limit. Layout engine additions in the same slice: `word/styles.xml` chain
-      resolution (`style.inherited`), `word/numbering.xml` list markers with hanging indents and tab
-      spacers, cell text wrapping with content-driven row heights, `vMerge` spans, OOXML field
-      parsing (`fldSimple` + complex `fldChar`), anchored-image offsets and table borders/cell margins.
-      **Measured 2026-12-15:** reader entry **474.1 KB raw / 148.5 KB gzip** JS + **23.1 KB / 4.5 KB
-      gzip** CSS; `docx-preview` and its `jszip` runtime dependency removed (`package.json`,
-      `package-lock.json`); earlier published reader 148.8 KB gzip, so **+4.1 KB gzip** net for the
-      ribbon, ruler, editor and engine UI. Verified headless in Edge: 5 fixture pages, 167 lines,
-      header/footer "Page N of 5", landscape appendix 1056×816, zero external requests, no errors.
-- [x] **Word chrome.** Horizontal paragraph ruler (shaded page margins, text region, first-line/
-      hanging and left/right indent markers, tab stops) computed from the active paragraph's
-      effective style; headings outline rail from `getOutline()` that jumps to the heading's page;
-      page box and status bar; find moved to layout-driven highlights (`findLayoutHits`) so it
-      spans formatting runs inside a line without mutating React-owned DOM.
-- [x] **Edit mode.** Toolbar ribbon (`presentations/component/DocsRibbon.tsx`): style presets
-      (Normal, Title, Subtitle, Heading 1–3), font family/size, bold/italic/underline, colour and
-      highlight, alignment, line spacing, space after, indent, insert-table grid picker (6×6),
-      insert image. Inline text editor lays over the selected paragraph or cell (double-click;
-      Enter/blur commits, Escape cancels) and keeps the first run's formatting. The session gained
-      table builder ops (`createTableGrid`, `insertTableRow`, `deleteTableRow`, `insertTableColumn`,
-      `deleteTableColumn`, `setCellFill`, `toggleHeaderRow`, `mergeCellsRight`, section-aware
-      `contentWidthTwipsAt`), cell/paragraph text and run/paragraph formatting helpers, block
-      deletion and `updateImage`. Selecting a table cell or picture opens its contextual ribbon
-      group: row/column add/remove, header repeat, merge right, cell shading; inline/anchored
-      placement, width/height, X/Y offsets, rotation, crop per edge, delete.
+- [x] ~~**Engine render path replaces `docx-preview`** (canvas page + locked DOM lines), ~~**Word chrome** (outline rail, layout-driven find) and ~~**Edit mode** (per-selection overlay editor)~~ — superseded later the same day by the ProseMirror continuous editor below: a locked-line GUI cannot give a native caret, cross-page selection or cross-paragraph find, and "edit per selection is not Word". The engine upgrades those items delivered remain the engine's contract: styles.xml chain resolution (`style.inherited`, `effectiveParagraph`/`effectiveRunStyle`), numbering.xml list markers, OOXML fields (`PAGE`/`NUMPAGES`), anchored-image offsets, content-driven table row heights, `vMerge`/`gridSpan`, section-safe trailing `sectPr`, the table builder ops, and the surgical save.
+- [x] **Word-like continuous editor on a ProseMirror core (MIT).** One editable ProseMirror flow over painted page sheets (`presentations/layout/WordEditor.tsx` + `feature/editor/`): the engine stays canonical (every transaction → `modelFromPm` → `replaceModel` → `paginate`), page gaps are widgets placed at the engine's own break positions and height-calibrated against the sheets by DOM measurement (first line within 2 px of every sheet's top-margin band, including mid-table splits — a same-key ProseMirror widget never re-runs its builder, so recalibration writes the live element). Native caret/selection/undo/redo (`prosemirror-history`), table editing (`prosemirror-tables`, one DOM table across gaps via anonymous-box rows), find spanning runs and soft breaks, editable header/footer zones with `{PAGE}`/`{NUMPAGES}`, anchored-picture overlay with drag/resize/rotate, section-width per block. Engine additions in the same slice: inline-image runs in mixed paragraphs, anchor `relativeFrom`/wrap parse + serialize round-trip, `contentBottomPx`/line `sourceStart` for the gap planner, `session.replaceModel`/`mediaDataUrl`.
+- [x] **Standard Word chrome, clean and fixed-height.** `WordShell.tsx` (title bar: New/Open/Save/Save copy/Undo/Redo; nav pane Pages/Headings; status bar: page & break navigation, word count, zoom; unsaved-changes and OneDrive-conflict dialogs), `WordRibbon.tsx` (Home/Insert/Layout/Header & Footer + contextual Table/Picture tabs; groups never wrap — the strip scrolls), `WordRuler.tsx` (draggable margins/indents/tab stops), `DocsMobileShell.tsx` + `docs-mobile.css` (read-only phone shell). `App.tsx` rewritten: blank New documents, dirty confirm before New/Open, fit-to-width zoom, Ctrl+S/Ctrl+F only — the document owns every other key.
+- [x] **Hub auto-routing for OS-opened files.** `manifest.webmanifest` declares `file_handlers` at `/` for pdf/docx/pptx/xlsx/xlsm/csv/tsv; `feature/launch/` registers `launchQueue.setConsumer` before the first render, magic-byte-sniffs the handed file (`%PDF-`, ZIP part names word/ppt/xl — so a renamed file still routes to the reader that can parse it), ingests it keeping the handle for save-back, and replaces the window with the reader's URL; `share-sw.js` got the same byte sniff before its name/MIME routing. Tests: `sniff.test.ts` (real fixtures), `manifest.test.ts` file_handlers, `shareTarget.test.ts` sniff.
+- [x] **Hub New/Open on the landing window (2026-12-16).** The launcher itself carries **Open a file** (any known extension, routed by bytes via `openAnyDocument`) and **New document** (`Handoff.blank` → `/docs/?new=1` → a blank editable document), desktop and phone. The reader is a writer, so the landing window starts both.
+- [x] **Real-file hardening against `INPUT/DocxSample` (2026-12-16).** Mid-body `<w:sectPr w:rsidR=…>` now parses (every real multi-section file silently lost its landscape sections — the Nawoor file laid out 17 portrait sheets instead of portrait 1 / landscape 6 / portrait 12; `sections.test.ts`); section geometry moved from `nodeDOM` styling (dropped on every PM redraw) to `Decoration.node` styles that PM re-applies; tables render their real `tblGrid` (colgroup) scaled to **their own section's** column — never past the paper (both Nawoor tables render exactly 864 px in the landscape column); page breaks are marked (gap 40 px + "Page N" chip, and a table crossing a break ends/restarts with closing/opening borders, a vertical merge staying open through it like Word); the ruler snaps to 1/8 inch (Alt = free); Ctrl+Z/Y work after any ribbon click (the caret returns to the document after every chrome command). Two formatting bugs found by the user's testing fixed: the run mark's `toDOM` passed a **style object** into `dom.style.cssText` (the browser discarded it — formatting applied to the model but never rendered), and `formattingAt` read `$from.marks()` for a range, which at a run boundary reports the *previous* run's marks — every toggle on non-first runs was one-way ("can bold, cannot unbold"); `runMarksAtSelection` reads the first text node inside the selection, verified 700→400→700 on real-file bold (`unbold.test.ts`).
+- [x] **Validation harness against Microsoft Word (2026-12-16).** `npm run validate:docx`: engine round-trip (14 real samples parse, save and re-edit with untouched parts CRC-identical) → Word COM as the oracle (page counts, reference PDFs, reopening our saved/edited bytes) → our readers headless (page counts + side-by-side screenshots) → `.tmp/validation/index.html`. **Harness built and round-trip green; the full Word report run timed out at 600 s during the Word pass (no report produced) — rerun with a longer timeout; details in the pinned HANDOFF section at the top of `AGENTS/DEVNOTES.md`.**
+- [x] **Scanned-look tool (2026-12-16).** Tools → Scanned look: pdf.js rasterises each page in a lazy worker (own 872.7 KB chunk), tilt/warp/wash/grain/JPEG re-embed via pdf-lib; Shape, Color, Scale, Rotation sliders + Color|Black & white, live page-1 preview, Randomize for a believable re-shot setup, **Reset/defaults keep the paper flat and undistorted**, Generate re-seeds per-page tilt; output to `scanned/` or download, original untouched. Unit tests for the pure math; headless worker smoke (scale 10 → 954 px raster, scale 90 → 1706 px, mono, 2-page generate, valid PDF).
+- [x] **Signature auto background remover (2026-12-16).** Uploaded signature/stamp photos lose their paper automatically (border-mode flood fill — no holes in closed letters, soft halo only where paper was removed; no model, offline): Blend (placement + bake opacity), Color ramp (gamma to dark ink), Edge (sharp → feathered) sliders in the signature dialog; the cleaned PNG is kept and placed. `ImageItem.opacity` carries the blend into preview and bake. Unit tests + headless end-to-end (placed ink `opacity: 0.6`).
 - [x] **Surgical save.** `feature/save/writeDocx.ts` (mirrors the PDF writer's overwrite/copy/
       OneDrive-conflict flow, own code — never imports the PDF reader): `session.save()` →
       `serializeDocx(model, pkg)` writes only `word/document.xml`, merged `document.xml.rels`,
@@ -70,18 +46,32 @@ in `Lembaran.Docs`.
 - [x] **Phone shell, own files.** `presentations/mobile/DocsMobileShell.tsx` +
       `presentations/mobile/docs-mobile.css`: pages, zoom/fit, find strip and page readout; phone
       editing is deliberately out of this slice (see `LIMITATION.md`).
-- [x] **Gates.** `npm run typecheck`, `npm test` (**33** tests in `@lembaran/docs`: 22 engine + 11
-      reader/find/edit), `npm run licenses:check` (10 dependencies), `npm run large-files:check`
-      (`layout.ts` 1001 lines recorded), `npm run readers:check`, `npm run build` (11.2 s warm, 18.5 s cold); fonts in
-      the built CSS resolved to `/fonts/*` by the Docs build plugin.
-- [x] **Changelogs + dev notes:** `CHANGELOG.md` 0.1.4-alpha, `CHANGELOG-DEV.md` 2026-12-15,
-      `DEVNOTES.md`, `FRAMEWORK.md` (docx-preview row retired), `LIMITATION.md`.
+- [x] **Gates.** `npm run typecheck`, `npm test` (**48** tests in `@lembaran/docs`: 10 files incl. two
+      real-file regressions from `INPUT/DocxSample`; **35** in `@lembaran/app` incl. launch sniff + file_handlers;
+      **13** in `@lembaran/pdfkit` scan math; **80** in `@lembaran/pdf` incl. ink conditioning), `npm run licenses:check`
+      (**17** direct dependencies — 7 ProseMirror rows added), `npm run large-files:check` (6 files recorded,
+      `layout.ts` 1001+ lines and `WordEditor.tsx` ~1440 lines), `npm run readers:check`, `npm run build`
+      (11–15 s warm); fonts in the built CSS resolved to `/fonts/*` by the Docs build plugin. Measured reader:
+      **751.8 KB raw / 232.2 KB gzip** JS + **31.9 KB / 6.0 KB gzip** CSS (ProseMirror core +83.0 KB gzip);
+      the scan worker is its own lazy 872.7 KB chunk.
+- [x] **Changelogs + dev notes:** `CHANGELOG.md` 0.1.4-alpha, `CHANGELOG-DEV.md` 2026-12-15/16,
+      `DEVNOTES.md`, `FRAMEWORK.md` (docx-preview row retired; ProseMirror row + re-measured reader),
+      `LIMITATION.md`.
 - [ ] Follow-up (deferred from 0.1.3's worker rule): run the DOCX engine inside a worker — the
       parser is Worker-safe, but `createCanvasTextMeasurer` needs the self-hosted font bytes
       registered in the worker and the session/RPC seam (Comlink) built first. Today it runs on the
-      main thread, recorded like Excel and PowerPoint. Also deferred: undo/redo history, footnotes/
-      endnotes/comments/tracked changes/text boxes, floating-text wrap around anchored images, row
-      splitting across pages, header/footer images and tables, EMF/WMF pictures.
+      main thread beside the editing flow, recorded like Excel and PowerPoint. Also deferred: repeating
+      a table's header row in the live flow (the engine paints it in its layout; the flow does not),
+      footnotes/endnotes/comments/tracked changes/text boxes, floating-text wrap around anchored
+      images, row splitting across pages, header/footer images and tables, EMF/WMF pictures, and
+      **deep-table row drift** — DOM rows render a little taller than the canvas-measured engine rows,
+      so far into a long split table a break can land past the sheet bottom; `WordEditor` now pulls
+      overflowing table rows back to the next page during calibration, and the validation harness
+      quantifies remaining deltas per file. **Handoff slices completed (2026-12-16): page-break
+      toggle (`¶ Breaks`, default OFF), Nawoor landscape table width + clean margin/gap termination,
+      ruler-snap verification, signature B&W/Blend/Ramp/Cease + immutable Reset + localStorage
+      persistence, ScanPanel desktop/mobile UI verification, and final `npm run gates` (Word COM
+      phase `[2/3]` stalled headlessly; round-trip `[1/3]` green).**
 
 # 0.1.3-alpha — open, named 2026-12-15
 
@@ -95,7 +85,7 @@ OOXML model (`@lembaran/ooxml`) without re-compressing untouched media.
 - [x] **`@lembaran/ooxml` (`Lembaran.Ooxml`):** Direct binary OPC/ZIP surgical patcher (`OpcPackage`) — lazy Central Directory index (zero media decompression on open), native `CompressionStream('deflate-raw')` with `STORE` fallback, verbatim raw-stream copy for untouched media on save, OOXML unit & `<a:srcRect>` crop helpers. Measured: **19.4 kB raw / 5.5 kB gzip**, 0 third-party dependencies.
 - [x] **`Lembaran.Docs/src/engine/` (Headless DOCX Engine):** Canonical Word-compatible `.docx` model, reader (`parseDocx`), writer/binary patcher (`serializeDocx`), `DocxEngineSession`, and Word-aligned integer-twip pagination & text-flow engine (`layout.ts`, `paper.ts`) covering formatting, font/heading/outline navigation, color/shading/highlight, font size, line spacing (row distance), space before/after, ISO/ANSI/custom paper sizes & margin presets (including mirrored margins & multi-column sections), ruler indents & tab stops, headers/footers + `PAGE`/`NUMPAGES` fields, `keepNext`/`keepLines`/`widowControl`, multi-page tables with repeating `<w:tblHeader/>`, section breaks, `<a:srcRect>` image crop, and True-DOD `PrimitiveBuffer` + locked DOM line projection. Measured: **93.2 kB raw / 23.7 kB gzip**.
 - [x] **`Lembaran.Pptx/src/engine/` (Headless PPTX + Excel Engine):** Canonical PowerPoint-compatible `.pptx` model, reader (`parsePptx`), writer/binary patcher (`serializePptx`), and `PptxEngineSession` covering slides (add/delete/reorder/hide/notes), design themes/backgrounds, preset shapes, explicit layers (z-order, visibility, lock, native `<p:grpSp>` groups), cropped images, basic Excel features (formula evaluator `SUM`/`AVERAGE`/`MIN`/`MAX`/`COUNT`/arithmetic, formatted data tables `<a:tbl>`, native `<c:chart>` charts backed by embedded `.xlsx` workbooks), and True-DOD `PrimitiveBuffer` + DOM text projection. Measured: **61.9 kB raw / 16.2 kB gzip**.
-- [x] Eliminate large-PDF stalls in `Lembaran.Pdf` (`usePdfDocument.ts`, `renderClient.ts`, `PdfViewport.tsx`, `feature/paginate/store.ts`, `gpuSurface.ts`): parallel render-worker init, windowed lazy page-box measurement (`anchor ± 8`), O(log N) binary-search `pageAtOffset` over cached offsets (zero per-scroll `offsetTop` DOM reads), and Dawn lost-device recovery via `@lembaran/graphics`.
+- [x] Eliminate large-PDF stalls in `Lembaran.Pdf` (`usePdfDocument.ts`, `renderClient.ts`, `PdfViewport.tsx`, `feature/paginate/store.ts`, `gpuSurface.ts`): parallel render-worker init, windowed lazy page-box measurement (`anchor Â± 8`), O(log N) binary-search `pageAtOffset` over cached offsets (zero per-scroll `offsetTop` DOM reads), and Dawn lost-device recovery via `@lembaran/graphics`.
 
 **Out of scope for `0.1.0-alpha`, and not to be re-litigated mid-milestone:** any editing or saving,
 annotations, sync, accounts, OCR, encrypted PDFs, forms, and every native shell (Tauri, Electron,
@@ -162,7 +152,7 @@ Rule: one server runs everything in development; the production hub imports no r
 - [x] One dev server: Vite at the repo root serves `Lembaran.App/index.html` and every
       `Lembaran.*/index.html`; the hub **iframes** the reader in both dev and production, so the path
       that ships is the path that is tested.
-- [ ] CI asserts the production hub bundle contains zero format-adapter references; hub ≤ 120 KB gzip.
+- [ ] CI asserts the production hub bundle contains zero format-adapter references; hub â‰¤ 120 KB gzip.
 - [x] OPFS handoff by iframe query (`?path=…&name=…`) rather than a postMessage handshake: one channel, no ordering to get wrong.
 - [x] A hub that reads like an app, not a demo page: one sticky bar (brand, search, bind folder, theme),
       then Folder → Readers → Recent as sections; the phone gets tabs and one column instead.
@@ -196,7 +186,7 @@ request. Its own Playwright spec is part of the chunk, not a later task.
 ### D1. PDF
 - [ ] `pdfjs-dist` adapter: continuous scroll, text layer, search, zoom, outlines.
 - [ ] Self-hosted CMaps and standard font data; no CDN.
-- [ ] Measured first load ≤ 0.50 MB gzip engine + ≤ 350 KB shell. Spec: open, page, search, zoom.
+- [ ] Measured first load â‰¤ 0.50 MB gzip engine + â‰¤ 350 KB shell. Spec: open, page, search, zoom.
 
 ### D1b. Reader chrome — what makes it feel finished
 - [x] Toolbar: grouped icon controls, page box, zoom readout, fit, annotate with four colours, find,
@@ -205,7 +195,7 @@ request. Its own Playwright spec is part of the chunk, not a later task.
 - [x] Page rail: thumbnails rendered lazily, current page marked, a dot where a page has notes.
 - [x] Annotations: drag a rectangle, attach a note, four colours, delete. Normalised to the page box and
       stored in IndexedDB by content hash — the PDF itself is never modified.
-- [x] Keyboard: `←` `→` `PageUp` `PageDown` pages, `+` `−` zoom, `0` fit, `H` highlight, `F` full screen,
+- [x] Keyboard: `â†` `→` `PageUp` `PageDown` pages, `+` `âˆ’` zoom, `0` fit, `H` highlight, `F` full screen,
       `Ctrl+F` find, `Esc` closes overlays. Ignored while typing in a field.
 - [x] Status bar: page, zoom, note count, shortcut hint.
 - [ ] Annotation list panel (jump between notes from a list, not only by scrolling).
@@ -275,7 +265,7 @@ request. Its own Playwright spec is part of the chunk, not a later task.
 ### Cloud drives — OneDrive built 2026-11-25; Google Drive not started
 
 Asked for by the user: open a document out of a **OneDrive** account, bind a folder from the hub, and save edits
-back into it. OneDrive is built (see [ARCHITECTURE.md § Cloud drives](ARCHITECTURE.md#cloud-drives-onedrive-built-google-drive-not-started),
+back into it. OneDrive is built (see [ARCHITECTURE.md Â§ Cloud drives](ARCHITECTURE.md#cloud-drives-onedrive-built-google-drive-not-started),
 `Lembaran/src/cloud/`, and the 2026-11-25 entry in [CHANGELOG-DEV.md](CHANGELOG-DEV.md)). **Google Drive is
 deliberately out of scope** — no provider registry exists, and the code names OneDrive rather than a union, so a
 second drive would be a sibling module when it is wanted.
