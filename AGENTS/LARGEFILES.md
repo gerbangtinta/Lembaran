@@ -7,10 +7,10 @@ deleted by hand.
 
 | File | Lines | Area |
 | --- | --- | --- |
-| `Lembaran.App/src/presentations/hub.css` | 1948 | — |
+| `Lembaran.App/src/presentations/hub.css` | 1951 | — |
 | `Lembaran.Pdf/src/presentations/pdf.css` | 1736 | — |
-| `Lembaran.Docs/src/presentations/layout/WordEditor.tsx` | 1448 | — |
-| `Lembaran.Docs/src/presentations/docs.css` | 1128 | — |
+| `Lembaran.Docs/src/presentations/layout/WordEditor.tsx` | 1556 | — |
+| `Lembaran.Docs/src/presentations/docs.css` | 1143 | — |
 | `Lembaran.Docs/src/engine/layout.ts` | 1120 | — |
 | `Lembaran.Docs/src/engine/parse.ts` | 1028 | — |
 
