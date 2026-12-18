@@ -1,0 +1,31 @@
+{
+  "id": "lembaran",
+  "name": "Lembaran",
+  "version": "0.1.0-alpha",
+  "description": "Document, spreadsheet, slide and PDF hub.",
+  "host": "iframe",
+  "entry": "/index.html",
+  "color": "#e0a84f",
+  "permissions": ["fs.read", "fs.write"],
+  "sandbox": [
+    "allow-popups",
+    "allow-popups-to-escape-sandbox",
+    "allow-downloads",
+    "allow-modals"
+  ],
+  "intents": [
+    {
+      "action": "edit",
+      "mime": [
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/csv",
+        "text/markdown",
+        "text/plain"
+      ]
+    }
+  ],
+  "defaultSize": { "w": 1180, "h": 760 }
+}

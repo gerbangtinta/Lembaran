@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '../../Lembaran.DurianOs/src/index';
 import { clearPreviews, configureCloud } from '@lembaran/framework';
 import { ThemeProvider } from '@lembaran/ui';
 import '@lembaran/ui/theme.css';
