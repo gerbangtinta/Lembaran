@@ -12,9 +12,40 @@ import { loadSourceBytes } from '@lembaran/pdf/src/state/document';
 import { OPS, Util } from 'pdfjs-dist';
 import { CONTRACT, attachPluginChannel } from '../../contract/lembaran-contract.js';
 import { pickTable, type GridItem } from './table-grid.js';
+import {
+  highlightBoxesFromItems,
+  type HighlightGroupRequest,
+  type PreparedTextItem,
+} from './highlight-grid.js';
 
 const HOST_LOCATE = 'host:locate';
 const HOST_TABLE_PICK = 'host:table-pick';
+const HOST_HIGHLIGHT_PAGE = 'host:highlight-page';
+const HOST_TEXT_LAYER = 'host:text-layer';
+const MAX_TEXT_LAYER_ITEMS = 3_000;
+
+function prepareTextItems(
+  items: ReadonlyArray<Record<string, unknown>>,
+  viewport: { width: number; height: number; transform: number[] },
+): PreparedTextItem[] {
+  const prepared: PreparedTextItem[] = [];
+  for (const raw of items) {
+    const str = typeof raw.str === 'string' ? raw.str : '';
+    if (!str) continue;
+    const transform = raw.transform as number[] | undefined;
+    if (!transform || transform.length < 6) continue;
+    const tx = Util.transform(viewport.transform, transform);
+    const fontSize = Math.hypot(tx[2] ?? 0, tx[3] ?? 0) || Number(raw.height) || 10;
+    prepared.push({
+      str,
+      left: tx[4] ?? 0,
+      top: (tx[5] ?? 0) - fontSize,
+      width: Math.max(Number(raw.width) || 0, fontSize * 0.5),
+      height: Math.max(fontSize * 1.15, 6),
+    });
+  }
+  return prepared;
+}
 
 type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -98,7 +129,7 @@ if (hosted) {
   attachPluginChannel({
     plugin: 'pdf-reader',
     contractVersion: CONTRACT_VERSION,
-    capabilities: ['extract', 'render'],
+    capabilities: ['extract', 'render', 'highlight', 'text-layer'],
     async onHostMessage(data, ctx) {
       if (data.type === CONTRACT.host.open) {
         const opened = await ensureOpen({
@@ -210,6 +241,67 @@ if (hosted) {
         }
         images.sort((a, b) => a.w * a.h - b.w * b.h);
         ctx.respond('plugin:images', { page: pageNumber, images });
+        return;
+      }
+
+      if (data.type === HOST_HIGHLIGHT_PAGE) {
+        const opened = await ensureOpen();
+        const pageNumber = Math.min(Math.max(1, Math.round(Number(data.page) || 1)), opened.numPages);
+        const rawGroups = Array.isArray(data.groups) ? (data.groups as unknown[]) : [];
+        const groups: HighlightGroupRequest[] = [];
+        for (const rawGroup of rawGroups.slice(0, 16)) {
+          if (!rawGroup || typeof rawGroup !== 'object') continue;
+          const group = rawGroup as Record<string, unknown>;
+          const key = typeof group.key === 'string' ? group.key.slice(0, 8) : '';
+          const terms = Array.isArray(group.terms)
+            ? (group.terms as unknown[])
+                .filter((term): term is string => typeof term === 'string' && term.trim().length >= 2)
+                .map((term) => term.trim())
+                .slice(0, 40)
+            : [];
+          if (key && terms.length > 0) groups.push({ key, terms });
+        }
+        if (groups.length === 0) {
+          ctx.respond('plugin:highlights', { page: pageNumber, boxes: [] });
+          return;
+        }
+        const page = await opened.getPage(pageNumber);
+        try {
+          const viewport = page.getViewport({ scale: 1 });
+          const content = await page.getTextContent();
+          const prepared = prepareTextItems(
+            content.items as Array<Record<string, unknown>>,
+            viewport,
+          );
+          const boxes = highlightBoxesFromItems(prepared, groups, viewport.width, viewport.height);
+          ctx.respond('plugin:highlights', { page: pageNumber, boxes });
+        } finally {
+          page.cleanup();
+        }
+        return;
+      }
+
+      if (data.type === HOST_TEXT_LAYER) {
+        const opened = await ensureOpen();
+        const pageNumber = Math.min(Math.max(1, Math.round(Number(data.page) || 1)), opened.numPages);
+        const page = await opened.getPage(pageNumber);
+        try {
+          const viewport = page.getViewport({ scale: 1 });
+          const content = await page.getTextContent();
+          const clamp = (value: number) => Math.min(1, Math.max(0, value));
+          const items = prepareTextItems(content.items as Array<Record<string, unknown>>, viewport)
+            .slice(0, MAX_TEXT_LAYER_ITEMS)
+            .map((item) => ({
+              text: item.str,
+              x: clamp(item.left / viewport.width),
+              y: clamp(item.top / viewport.height),
+              w: clamp(item.width / viewport.width),
+              h: clamp(item.height / viewport.height),
+            }));
+          ctx.respond('plugin:text-layer', { page: pageNumber, items });
+        } finally {
+          page.cleanup();
+        }
         return;
       }
 

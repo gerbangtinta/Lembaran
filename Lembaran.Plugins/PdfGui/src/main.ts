@@ -34,6 +34,7 @@ const el = {
   writeOpen: document.getElementById('pg-write-open') as HTMLButtonElement,
   stage: document.getElementById('pg-stage') as HTMLElement,
   note: document.getElementById('pg-note') as HTMLParagraphElement,
+  legend: document.getElementById('pg-legend') as HTMLDivElement,
   pages: document.getElementById('pg-pages') as HTMLDivElement,
   writePanel: document.getElementById('pg-write') as HTMLElement,
   wTitle: document.getElementById('pg-w-title') as HTMLInputElement,
@@ -48,9 +49,12 @@ const el = {
 const params = new URLSearchParams(location.search);
 const sourcePath = params.get('path');
 const sourceName = params.get('name') ?? 'document.pdf';
+const sourceTitle = params.get('title')?.trim() ?? '';
+const displayName = sourceTitle || sourceName;
 const hosted = Boolean(params.get('host'));
-el.name.textContent = sourceName;
-el.name.title = sourceName;
+document.title = `${displayName} — PDF GUI`;
+el.name.textContent = displayName;
+el.name.title = displayName === sourceName ? sourceName : `${displayName} — file: ${sourceName}`;
 
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5] as const;
 
@@ -72,6 +76,8 @@ let scrollFrame = 0;
 type AnnotationTool = 'none' | 'select' | 'snip' | 'table';
 type SnipKind = 'figure' | 'snip' | 'table';
 let pendingKind: SnipKind = 'snip';
+/** Hosted readers default the figure tools off until the host says this is an SLR opening. */
+let snipToolsEnabled = !hosted;
 
 interface ImageBox {
   x: number;
@@ -80,6 +86,37 @@ interface ImageBox {
   h: number;
 }
 const imageBoxes = new Map<number, Promise<ImageBox[]>>();
+
+interface HighlightGroup {
+  key: string;
+  label: string;
+  color: string;
+  terms: string[];
+}
+
+interface HighlightBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  key: string;
+}
+
+let highlights: { enabled: boolean; groups: HighlightGroup[] } = { enabled: false, groups: [] };
+let highlightSignature = '';
+const highlightCache = new Map<number, { signature: string; boxes: HighlightBox[] }>();
+const highlightPending = new Map<number, { signature: string; promise: Promise<HighlightBox[]> }>();
+
+interface TextLayerItem {
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const textLayerCache = new Map<number, TextLayerItem[]>();
+const textLayerPending = new Map<number, Promise<TextLayerItem[]>>();
+const MAX_TEXT_LAYER_ITEMS = 3_000;
 
 interface TableBox {
   x: number;
@@ -135,6 +172,7 @@ function hideMenus(): void {
 }
 
 function applyTool(next: AnnotationTool): void {
+  if (next !== 'none' && !snipToolsEnabled) next = 'none';
   tool = next;
   clearSelection();
   el.stage.classList.toggle('is-tool-active', tool !== 'none');
@@ -154,7 +192,14 @@ function applyTool(next: AnnotationTool): void {
   }
 }
 
+function applySnipTools(enabled: boolean): void {
+  snipToolsEnabled = enabled;
+  if (!enabled && tool !== 'none') applyTool('none');
+  updateControls();
+}
+
 function toggleTool(next: 'select' | 'snip' | 'table'): void {
+  if (!snipToolsEnabled) return;
   applyTool(tool === next ? 'none' : next);
 }
 
@@ -167,6 +212,7 @@ function placeBox(box: HTMLDivElement, left: number, top: number, w: number, h: 
 
 /** Crops the selected region out of the displayed page image and sends it to the host as `plugin:snip`. */
 function emitSnip(kind: 'figure' | 'snip' | 'table'): void {
+  if (!snipToolsEnabled) return;
   if (!selection) return;
   const img = selection.slot.querySelector<HTMLImageElement>('img');
   if (!img || img.naturalWidth === 0 || img.naturalHeight === 0) return;
@@ -350,6 +396,264 @@ function setNote(text: string | null): void {
   el.note.hidden = !text;
 }
 
+function renderLegend(): void {
+  el.legend.textContent = '';
+  if (!highlights.enabled || highlights.groups.length === 0) {
+    el.legend.hidden = true;
+    return;
+  }
+  el.legend.hidden = false;
+  const title = document.createElement('span');
+  title.className = 'pg-legend__title';
+  title.textContent = 'Highlights';
+  el.legend.appendChild(title);
+  for (const group of highlights.groups) {
+    const chip = document.createElement('span');
+    chip.className = 'pg-legend__chip';
+    chip.title = `${group.key}: ${group.label}`;
+    if (group.color) chip.style.setProperty('--pg-mark-color', group.color);
+    const strong = document.createElement('strong');
+    strong.textContent = group.key;
+    chip.appendChild(strong);
+    chip.appendChild(document.createTextNode(group.label));
+    el.legend.appendChild(chip);
+  }
+}
+
+function parseHighlightGroups(raw: unknown): HighlightGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const groups: HighlightGroup[] = [];
+  for (const entry of raw.slice(0, 16)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const key = typeof record.key === 'string' ? record.key.trim().slice(0, 8) : '';
+    const label = typeof record.label === 'string' ? record.label.trim().slice(0, 60) : '';
+    const color = typeof record.color === 'string' ? record.color.trim().slice(0, 64) : '';
+    const terms = Array.isArray(record.terms)
+      ? (record.terms as unknown[])
+          .filter((term): term is string => typeof term === 'string' && term.trim().length >= 2)
+          .map((term) => term.trim().slice(0, 200))
+          .slice(0, 60)
+      : [];
+    if (key && label && terms.length > 0) groups.push({ key, label, color, terms });
+  }
+  return groups;
+}
+
+function applyHighlights(raw: unknown): void {
+  const record = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const enabled = record.enabled === true;
+  const groups = parseHighlightGroups(record.groups);
+  const signature = JSON.stringify([
+    enabled,
+    groups.map((group) => [group.key, group.label, group.color, group.terms]),
+  ]);
+  if (signature === highlightSignature) return;
+  highlightSignature = signature;
+  highlights = { enabled, groups };
+  highlightCache.clear();
+  renderLegend();
+  for (const slot of slots) {
+    const page = Number(slot.dataset.page);
+    if (Number.isFinite(page)) renderHighlights(page);
+  }
+}
+
+function boxesForPage(page: number): Promise<HighlightBox[]> {
+  if (!reader || !highlights.enabled || highlights.groups.length === 0) return Promise.resolve([]);
+  const signature = highlightSignature;
+  const cached = highlightCache.get(page);
+  if (cached && cached.signature === signature) return Promise.resolve(cached.boxes);
+  const pending = highlightPending.get(page);
+  if (pending && pending.signature === signature) return pending.promise;
+  const request = reader
+    .call<{ boxes?: unknown[] }>('host:highlight-page', {
+      page,
+      groups: highlights.groups.map((group) => ({ key: group.key, terms: group.terms })),
+    })
+    .then((response) => {
+      const boxes: HighlightBox[] = [];
+      if (Array.isArray(response.boxes)) {
+        for (const rawBox of response.boxes) {
+          if (!rawBox || typeof rawBox !== 'object') continue;
+          const box = rawBox as Record<string, unknown>;
+          const x = Number(box.x);
+          const y = Number(box.y);
+          const w = Number(box.w);
+          const h = Number(box.h);
+          const key = typeof box.key === 'string' ? box.key : '';
+          if (
+            !key ||
+            !Number.isFinite(x) ||
+            !Number.isFinite(y) ||
+            !Number.isFinite(w) ||
+            !Number.isFinite(h) ||
+            w <= 0 ||
+            h <= 0
+          ) {
+            continue;
+          }
+          boxes.push({
+            x: Math.min(1, Math.max(0, x)),
+            y: Math.min(1, Math.max(0, y)),
+            w: Math.min(1, Math.max(0, w)),
+            h: Math.min(1, Math.max(0, h)),
+            key,
+          });
+        }
+      }
+      if (highlightSignature === signature) highlightCache.set(page, { signature, boxes });
+      return boxes;
+    })
+    .catch(() => []);
+  highlightPending.set(page, { signature, promise: request });
+  void request.finally(() => {
+    if (highlightPending.get(page)?.promise === request) highlightPending.delete(page);
+  });
+  return request;
+}
+
+function renderHighlights(page: number): void {
+  const slot = slots.find((candidate) => Number(candidate.dataset.page) === page);
+  if (!slot) return;
+  for (const previous of slot.querySelectorAll('.pg-highlight-layer')) previous.remove();
+  if (!highlights.enabled || highlights.groups.length === 0) return;
+  const img = slot.querySelector<HTMLImageElement>('img');
+  if (!img || img.hidden) return;
+  const width = img.offsetWidth || Number.parseFloat(img.style.width) || 0;
+  const height = img.offsetHeight || Number.parseFloat(img.style.height) || 0;
+  if (width <= 0 || height <= 0) return;
+  const layer = document.createElement('div');
+  layer.className = 'pg-highlight-layer';
+  layer.style.left = `${img.offsetLeft}px`;
+  layer.style.top = `${img.offsetTop}px`;
+  layer.style.width = `${width}px`;
+  layer.style.height = `${height}px`;
+  slot.appendChild(layer);
+  const signature = highlightSignature;
+  const groupMeta = new Map(highlights.groups.map((group) => [group.key, group] as const));
+  void boxesForPage(page).then((boxes) => {
+    if (layer.parentElement !== slot || signature !== highlightSignature) return;
+    for (const box of boxes) {
+      const meta = groupMeta.get(box.key);
+      if (!meta) continue;
+      const mark = document.createElement('div');
+      mark.className = 'pg-highlight-box';
+      if (meta.color) mark.style.setProperty('--pg-mark-color', meta.color);
+      mark.style.left = `${box.x * 100}%`;
+      mark.style.top = `${box.y * 100}%`;
+      mark.style.width = `${box.w * 100}%`;
+      mark.style.height = `${box.h * 100}%`;
+      mark.title = `${meta.key}: ${meta.label}`;
+      layer.appendChild(mark);
+    }
+  });
+}
+
+function textItemsForPage(page: number): Promise<TextLayerItem[]> {
+  if (!reader) return Promise.resolve([]);
+  const cached = textLayerCache.get(page);
+  if (cached) return Promise.resolve(cached);
+  const pending = textLayerPending.get(page);
+  if (pending) return pending;
+  const request = reader
+    .call<{ items?: unknown[] }>('host:text-layer', { page })
+    .then((response) => {
+      const items: TextLayerItem[] = [];
+      if (Array.isArray(response.items)) {
+        for (const raw of response.items.slice(0, MAX_TEXT_LAYER_ITEMS)) {
+          if (!raw || typeof raw !== 'object') continue;
+          const record = raw as Record<string, unknown>;
+          const text = typeof record.text === 'string' ? record.text : '';
+          if (!text.trim()) continue;
+          const x = Number(record.x);
+          const y = Number(record.y);
+          const w = Number(record.w);
+          const h = Number(record.h);
+          if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(y) ||
+            !Number.isFinite(w) ||
+            !Number.isFinite(h) ||
+            w <= 0 ||
+            h <= 0
+          ) {
+            continue;
+          }
+          items.push({
+            text,
+            x: Math.min(1, Math.max(0, x)),
+            y: Math.min(1, Math.max(0, y)),
+            w: Math.min(1, Math.max(0, w)),
+            h: Math.min(1, Math.max(0, h)),
+          });
+        }
+      }
+      textLayerCache.set(page, items);
+      return items;
+    })
+    .catch(() => []);
+  textLayerPending.set(page, request);
+  void request.finally(() => {
+    if (textLayerPending.get(page) === request) textLayerPending.delete(page);
+  });
+  return request;
+}
+
+/** Transparent, selectable text over the rendered page so the browser's own selection + Ctrl+C copies text. */
+function renderTextLayer(page: number): void {
+  const slot = slots.find((candidate) => Number(candidate.dataset.page) === page);
+  if (!slot) return;
+  for (const previous of slot.querySelectorAll('.pg-text-layer')) previous.remove();
+  const img = slot.querySelector<HTMLImageElement>('img');
+  if (!img || img.hidden) return;
+  const width = img.offsetWidth || Number.parseFloat(img.style.width) || 0;
+  const height = img.offsetHeight || Number.parseFloat(img.style.height) || 0;
+  if (width <= 0 || height <= 0) return;
+  const layer = document.createElement('div');
+  layer.className = 'pg-text-layer';
+  layer.style.left = `${img.offsetLeft}px`;
+  layer.style.top = `${img.offsetTop}px`;
+  layer.style.width = `${width}px`;
+  layer.style.height = `${height}px`;
+  slot.appendChild(layer);
+  void textItemsForPage(page).then((items) => {
+    if (layer.parentElement !== slot || !img.isConnected) return;
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    const fontFamily = 'sans-serif';
+    const fragment = document.createDocumentFragment();
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]!;
+      const next = items[index + 1];
+      let suffix = '';
+      if (next) {
+        const sameLine = Math.abs(next.y - item.y) <= Math.max(item.h, next.h) * 0.5;
+        const gap = next.x - (item.x + item.w);
+        const separated = !sameLine || gap > 0.002;
+        if (separated && !/\s$/.test(item.text) && !/^\s/.test(next.text)) suffix = ' ';
+      }
+      const span = document.createElement('span');
+      span.className = 'pg-text-item';
+      span.textContent = item.text + suffix;
+      const fontPx = Math.max(2, (item.h * height) / 1.15);
+      let scaleX = 1;
+      if (context) {
+        context.font = `${fontPx}px ${fontFamily}`;
+        const natural = context.measureText(item.text).width;
+        if (natural > 0.01) scaleX = (item.w * width) / natural;
+      }
+      span.style.left = `${item.x * width}px`;
+      span.style.top = `${item.y * height}px`;
+      span.style.fontSize = `${fontPx}px`;
+      span.style.fontFamily = fontFamily;
+      span.style.transform = `scaleX(${scaleX})`;
+      fragment.appendChild(span);
+    }
+    layer.appendChild(fragment);
+  });
+}
+
 function currentRenderScale(): number {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   return Math.min(3, Math.max(0.5, zoom * dpr));
@@ -366,9 +670,12 @@ function updateControls(): void {
   el.mode.disabled = pageCount === 0;
   el.mode.textContent = mode === 'scroll' ? 'Scroll' : 'Page';
   el.mode.classList.toggle('is-active', mode === 'page');
-  el.selectTool.disabled = pageCount === 0;
-  el.snipTool.disabled = pageCount === 0;
-  el.tableTool.disabled = pageCount === 0;
+  el.selectTool.hidden = !snipToolsEnabled;
+  el.snipTool.hidden = !snipToolsEnabled;
+  el.tableTool.hidden = !snipToolsEnabled;
+  el.selectTool.disabled = pageCount === 0 || !snipToolsEnabled;
+  el.snipTool.disabled = pageCount === 0 || !snipToolsEnabled;
+  el.tableTool.disabled = pageCount === 0 || !snipToolsEnabled;
   el.selectTool.classList.toggle('is-active', tool === 'select');
   el.snipTool.classList.toggle('is-active', tool === 'snip');
   el.tableTool.classList.toggle('is-active', tool === 'table');
@@ -425,6 +732,8 @@ function applyImage(page: number): void {
   img.style.height = `${height}px`;
   img.hidden = false;
   placeholder.hidden = true;
+  renderTextLayer(page);
+  renderHighlights(page);
   centerHorizontally();
 }
 
@@ -733,6 +1042,13 @@ el.pages.addEventListener('contextmenu', (event) => {
   void selectImageAt(geo, event.clientX, event.clientY, true);
 });
 
+/** The studio suppresses the browser's default context menu everywhere; PDF text still copies with Ctrl/Cmd+C. */
+window.addEventListener('contextmenu', (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+  event.preventDefault();
+});
+
 el.confirmAdd.addEventListener('click', () => emitSnip(pendingKind));
 el.confirmCancel.addEventListener('click', () => {
   clearSelection();
@@ -778,14 +1094,23 @@ window.addEventListener('resize', () => {
 });
 
 // ---- External host channel (e.g. a studio framing PdfGui for viewing) ----
+applySnipTools(!hosted);
 if (hosted) {
   attachPluginChannel({
     plugin: 'pdf-gui',
     contractVersion: CONTRACT_VERSION,
-    capabilities: ['extract', 'snip'],
+    capabilities: ['extract', 'snip', 'highlights'],
     async onHostMessage(data, ctx) {
+      if (data.type === 'host:highlights') {
+        applyHighlights(data.highlights);
+        return;
+      }
+      if (data.type === 'host:snip-tools') {
+        applySnipTools(data.enabled === true);
+        return;
+      }
       if (data.type === CONTRACT.host.snipArm) {
-        if (pageCount > 0) applyTool('snip');
+        if (snipToolsEnabled && pageCount > 0) applyTool('snip');
         return;
       }
       if (data.type === CONTRACT.host.snipCancel) {
