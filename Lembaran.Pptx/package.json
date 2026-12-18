@@ -9,6 +9,7 @@
     "slug": "pptx",
     "name": "PowerPoint",
     "blurb": "Slides painted by a Rust/WASM layout engine, with a thumbnail rail.",
+    "create": "planned",
     "extensions": ["pptx"],
     "mimeTypes": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
   },

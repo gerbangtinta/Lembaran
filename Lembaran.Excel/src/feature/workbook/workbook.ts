@@ -12,6 +12,7 @@ import {
 // The package's `exports` map hides its own WASM, so it is imported by path: Vite serves it in
 // development and emits a content-hashed same-origin asset in the build.
 import wasmUrl from '../../../../node_modules/@betteroffice/xlsx/dist/generated/xlsx_wasm_bg.wasm?url';
+import { blankWorkbookBytes } from '../new';
 import { cellAddress, columnName } from '../view';
 
 let ready: Promise<void> | null = null;
@@ -55,7 +56,19 @@ export interface CellSelection {
   row: number;
   col: number;
   a1: string;
+  /** the formatted text the grid shows */
   text: string;
+  /** the exact string the user would edit: formulas as `=...`, guarded literals with `'` */
+  input: string;
+  isFormula: boolean;
+}
+
+/** A mutation's outcome: the (possibly re-metadata'd) workbook and whether it applied. */
+export interface EditOutcome {
+  workbook: Workbook;
+  applied: boolean;
+  /** other cells whose displayed value moved because of a recalculation */
+  changed: string[];
 }
 
 export interface PaintView {
@@ -94,8 +107,92 @@ export function activateSheet(workbook: Workbook, index: number): Workbook {
   return { ...workbook, info: workbook.handle.sheetInfo() };
 }
 
+/** A brand-new one-sheet workbook: the hub's New, never another format's document. */
+export async function openBlankXlsx(): Promise<Workbook> {
+  return openXlsx(await blankWorkbookBytes());
+}
+
 export function disposeWorkbook(workbook: Workbook): void {
   workbook.handle.dispose();
+}
+
+/** Apply one user input to a cell and return the workbook with the engine's new metadata. */
+export function applyCellInput(workbook: Workbook, row: number, col: number, input: string): EditOutcome {
+  const result = workbook.handle.editCell(workbook.info.activeSheet, row, col, input);
+  return {
+    workbook: result.applied ? { ...workbook, info: result.sheetInfo } : workbook,
+    applied: result.applied,
+    changed: result.changed ?? [],
+  };
+}
+
+/** Apply a pasted block as one undo step. */
+export function applyCellBlock(
+  workbook: Workbook,
+  edits: readonly { row: number; col: number; input: string }[],
+): EditOutcome {
+  const result = workbook.handle.editCells(workbook.info.activeSheet, [...edits]);
+  return {
+    workbook: result.applied ? { ...workbook, info: result.sheetInfo } : workbook,
+    applied: result.applied,
+    changed: result.changed ?? [],
+  };
+}
+
+export function undoWorkbook(workbook: Workbook): EditOutcome {
+  const result = workbook.handle.undo();
+  return {
+    workbook: result.applied ? { ...workbook, info: result.sheetInfo } : workbook,
+    applied: result.applied,
+    changed: result.changed ?? [],
+  };
+}
+
+export function redoWorkbook(workbook: Workbook): EditOutcome {
+  const result = workbook.handle.redo();
+  return {
+    workbook: result.applied ? { ...workbook, info: result.sheetInfo } : workbook,
+    applied: result.applied,
+    changed: result.changed ?? [],
+  };
+}
+
+export function workbookHistory(workbook: Workbook): { canUndo: boolean; canRedo: boolean } {
+  const state = workbook.handle.historyState();
+  return { canUndo: state.canUndo, canRedo: state.canRedo };
+}
+
+/** Serialize the workbook back to `.xlsx` bytes through the engine's writer. */
+export function serializeWorkbook(workbook: Workbook): Uint8Array {
+  return workbook.handle.save();
+}
+
+/** The raw editable input of one cell, for the formula bar and the in-cell editor. */
+export function readCellInput(
+  workbook: Workbook,
+  row: number,
+  col: number,
+): { input: string; isFormula: boolean } {
+  try {
+    const cell = workbook.handle.cell(workbook.info.activeSheet, row, col);
+    return { input: cell.input, isFormula: cell.isFormula };
+  } catch {
+    return { input: '', isFormula: false };
+  }
+}
+
+/** A cell's absolute sheet rectangle in unzoomed content pixels, for placing the editor. */
+export function cellGeometry(
+  workbook: Workbook,
+  row: number,
+  col: number,
+): { x: number; y: number; width: number; height: number } | null {
+  try {
+    const rect = workbook.handle.cellRect(workbook.info.activeSheet, row, col);
+    return { x: rect.x, y: rect.y, width: rect.w, height: rect.h };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -292,7 +389,8 @@ export function readCell(workbook: Workbook, row: number, col: number): CellSele
       // a selection outside the used range has nothing to read; the address still shows
     }
   }
-  return { row, col, a1, text };
+  const editable = readCellInput(workbook, row, col);
+  return { row, col, a1, text, input: editable.input, isFormula: editable.isFormula };
 }
 
 /** Formatted-text search across every sheet, in sheet and row order. */

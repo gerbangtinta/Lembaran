@@ -9,6 +9,7 @@
     "slug": "docs",
     "name": "Word",
     "blurb": "Paginated DOCX with real page breaks and headers.",
+    "create": "ready",
     "extensions": [
       "docx"
     ],

@@ -38,7 +38,7 @@ export function HubShell({
   onClearRecents,
   onOpenFolderFile,
   onOpenAny,
-  onNewDocument,
+  onNew,
   onDismissError,
 }: HubShellProps) {
   const [query, setQuery] = useState('');
@@ -117,9 +117,6 @@ export function HubShell({
               <button type="button" className="lb-primary" onClick={onOpenAny} disabled={busyId === 'any'}>
                 {busyId === 'any' ? 'Opening…' : 'Open a file'}
               </button>
-              <button type="button" className="lb-ghost" onClick={onNewDocument}>
-                New document
-              </button>
             </div>
           </div>
 
@@ -155,6 +152,7 @@ export function HubShell({
                     entry={entry}
                     busy={busyId === entry.id}
                     onLaunch={onLaunch}
+                    onNew={onNew}
                   />
                 ))}
               </div>

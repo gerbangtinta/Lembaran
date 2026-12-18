@@ -18,7 +18,7 @@ export interface HubShellProps {
   onOpenFolderFile(entry: FolderFile): void;
   /** the landing page's Open: any file every reader knows, routed by its actual bytes */
   onOpenAny(): void;
-  /** the landing page's New: a blank document in the writer reader (Word today) */
-  onNewDocument(): void;
+  /** a card's own New: a blank document of that reader's format, never another's */
+  onNew(entry: ReaderEntry): void;
   onDismissError(): void;
 }

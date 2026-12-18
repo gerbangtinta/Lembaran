@@ -9,6 +9,8 @@ export interface BuiltReader {
   blurb: string;
   extensions: string[];
   mimeTypes: string[];
+  /** whether this reader can start a brand-new document: ready, planned, or none */
+  create: 'ready' | 'planned' | 'none';
 }
 
 export const BUILT_READERS: BuiltReader[] = [
@@ -20,6 +22,7 @@ export const BUILT_READERS: BuiltReader[] = [
     blurb: 'Continuous scroll, selectable text, find in document, notes.',
     extensions: ['pdf'],
     mimeTypes: ['application/pdf'],
+    create: 'none',
   },
   {
     id: 'pptx',
@@ -29,6 +32,7 @@ export const BUILT_READERS: BuiltReader[] = [
     blurb: 'Slides painted by a Rust/WASM layout engine, with a thumbnail rail.',
     extensions: ['pptx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    create: 'planned',
   },
   {
     id: 'xlsx',
@@ -38,6 +42,7 @@ export const BUILT_READERS: BuiltReader[] = [
     blurb: 'Sheet tabs and a painted grid, with formulas calculated on this device.',
     extensions: ['xlsx', 'xlsm'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel.sheet.macroEnabled.12'],
+    create: 'ready',
   },
   {
     id: 'csv',
@@ -47,6 +52,7 @@ export const BUILT_READERS: BuiltReader[] = [
     blurb: 'Streaming parse over a virtualized grid.',
     extensions: ['csv', 'tsv'],
     mimeTypes: ['text/csv', 'text/tab-separated-values'],
+    create: 'none',
   },
   {
     id: 'docx',
@@ -56,5 +62,6 @@ export const BUILT_READERS: BuiltReader[] = [
     blurb: 'Paginated DOCX with real page breaks and headers.',
     extensions: ['docx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    create: 'ready',
   },
 ];

@@ -1,11 +1,14 @@
 import type { RefObject } from 'react';
 import { ReaderShell, StageOverlay, type FullscreenState } from '@lembaran/ui';
+import type { EditApi } from '../../feature/edit';
 import type { CellSelection, Workbook } from '../../feature/workbook';
 import type { ScrollPoint } from '../../feature/view';
+import { FormulaBar } from '../component/FormulaBar';
 import { SheetTabs } from '../component/SheetTabs';
 import { ExcelStatus } from '../ui/ExcelStatus';
 import { ExcelToolbar } from '../ui/ExcelToolbar';
 import { FindBar } from '../ui/FindBar';
+import { SavePrompt } from '../ui/SavePrompt';
 import { GridCanvas } from './viewport/GridCanvas';
 
 export interface FindState {
@@ -27,6 +30,7 @@ export interface WorkbookShellProps {
   fullscreen: FullscreenState;
   rootRef: RefObject<HTMLDivElement | null>;
   find: FindState;
+  edit: EditApi;
   onOpen(): void;
   onZoomIn(): void;
   onZoomOut(): void;
@@ -43,11 +47,12 @@ export interface WorkbookShellProps {
   onPaintError(message: string): void;
 }
 
-/** The desktop workbook: toolbar, optional find strip, the painted grid, sheet tabs, status line. */
+/** The desktop workbook: toolbar, formula bar, optional find strip, the painted grid, sheet tabs, status line. */
 export function WorkbookShell(props: WorkbookShellProps) {
   const sheetName = props.workbook
     ? (props.workbook.sheets[props.workbook.info.activeSheet]?.name ?? 'Sheet')
     : 'Workbook';
+  const selection = props.selection;
 
   return (
     <ReaderShell
@@ -58,6 +63,7 @@ export function WorkbookShell(props: WorkbookShellProps) {
           busy={props.busy}
           findOpen={props.find.open}
           fullscreen={props.fullscreen}
+          edit={props.edit}
           onOpen={props.onOpen}
           onZoomIn={props.onZoomIn}
           onZoomOut={props.onZoomOut}
@@ -66,23 +72,35 @@ export function WorkbookShell(props: WorkbookShellProps) {
         />
       }
       banner={
-        props.find.open && (
-          <FindBar
-            query={props.find.query}
-            found={props.find.found}
-            index={props.find.index}
-            onQuery={props.onQuery}
-            onStep={props.onFindStep}
-            onClose={props.onCloseFind}
+        <>
+          <FormulaBar
+            address={selection?.a1 ?? ''}
+            value={props.edit.formula}
+            locked={props.edit.editing !== null}
+            disabled={!props.workbook}
+            onChange={props.edit.onFormulaChange}
+            onCommit={props.edit.onFormulaCommit}
+            onCancel={props.edit.onFormulaCancel}
           />
-        )
+          {props.find.open && (
+            <FindBar
+              query={props.find.query}
+              found={props.find.found}
+              index={props.find.index}
+              onQuery={props.onQuery}
+              onStep={props.onFindStep}
+              onClose={props.onCloseFind}
+            />
+          )}
+        </>
       }
       footer={
         <ExcelStatus
           name={props.name}
           sheet={sheetName}
-          selection={props.selection}
+          selection={selection}
           zoom={props.zoom}
+          edit={props.edit}
         />
       }
     >
@@ -93,7 +111,8 @@ export function WorkbookShell(props: WorkbookShellProps) {
               workbook={props.workbook}
               zoom={props.zoom}
               scroll={props.scroll}
-              selection={props.selection}
+              selection={selection}
+              edit={props.edit}
               onScroll={props.onScroll}
               onSelect={props.onSelect}
               onViewport={props.onViewport}
@@ -109,6 +128,15 @@ export function WorkbookShell(props: WorkbookShellProps) {
           <p className="xl-waiting">Opening the workbook…</p>
         )}
       </div>
+      {props.edit.confirmAction && (
+        <SavePrompt
+          action={props.edit.confirmAction}
+          saving={props.edit.saving}
+          onSave={props.edit.onConfirmSave}
+          onDiscard={props.edit.onConfirmDiscard}
+          onCancel={props.edit.onConfirmCancel}
+        />
+      )}
       {(props.busy || props.error !== null) && (
         <StageOverlay tone={props.error ? 'error' : undefined}>
           {props.error ?? 'Reading the workbook…'}

@@ -91,7 +91,7 @@ Starting a plain `vite` inside one project serves only that folder, and the hub'
 | `Lembaran.Csv` | `@lembaran/csv` | the reader: `feature/{open,grid}`, `presentations/{layout/viewport,ui,mobile}` |
 | `Lembaran.Docs` | `@lembaran/docs` | the Word reader-editor on the in-repo engine: `feature/{open,render,editor,edit,save,zoom}` + Word-compatible DOCX engine (`src/engine/`: model, style-chain/numbering parser, integer-twip layout/pagination, binary-patching serializer, `DocxEngineSession`) — the GUI is one **continuous ProseMirror flow** over painted page sheets (`presentations/layout/WordEditor.tsx` calibrates engine-placed page-gap widgets against the sheets; `WordShell`/`WordRibbon`/`WordRuler` are the Word chrome, `mobile/DocsMobileShell` the read-only phone shell). No third-party renderer; the editing core is MIT ProseMirror |
 | `Lembaran.Pptx` | `@lembaran/pptx` | the reader (`feature/{open,deck,view,writer}`, `presentations/{layout/viewport,component,ui,mobile}`) + headless PowerPoint+Excel engine (`src/engine/`: model, formula/embedded-xlsx engine, parser, binary-patching serializer, `PptxEngineSession`, DOD/DOM projection) |
-| `Lembaran.Excel` | `@lembaran/excel` | the reader: `feature/{open,workbook,view}`, `presentations/{layout/viewport,component,ui,mobile}` |
+| `Lembaran.Excel` | `@lembaran/excel` | the reader-writer: `feature/{open,new,workbook,edit,save,view}`, `presentations/{layout/viewport,component,ui,mobile}`; edits and saves through the engine's own writer, the blank seed is the only hand-written OOXML |
 
 Import direction is one way: `Lembaran.App` -> `Lembaran.Pdf` -> `Lembaran.PdfKit`; `Lembaran.App` ->
 `Lembaran.PdfKit`; both -> `Lembaran.UI` -> `Lembaran`. Never the reverse, and never reader -> reader.
@@ -148,7 +148,7 @@ is never touched.
 | Word reader (in-repo engine + GUI, 2026-12-15) | 474.1 kB JS + 23.1 kB CSS | **148.5 kB JS + 4.5 kB CSS** |
 | `@azure/msal-browser` lazy chunk (OneDrive only) | 316.97 kB | 81.44 kB |
 | `@betteroffice/pptx` + the PowerPoint reader | 391.6 KB + 163.2 KB worker + 6.15 MB WASM | 117.4 KB + 43.7 KB + 2.34 MB |
-| `@betteroffice/xlsx` + the Excel reader | 385.9 KB + 10.8 KB CSS + 7.58 MB WASM | 117.5 KB + 2.6 KB + 2.91 MB |
+| `@betteroffice/xlsx` + the Excel reader | 420.2 KB + 19.2 KB CSS + 7.58 MB WASM | 129.5 KB + 3.7 KB + 2.91 MB |
 | Substitute fonts (16 faces, `public/fonts`) | 8.2 MB | 4.1 MB |
 | — per family | Carlito 2.61 MB, DejaVu Sans 2.62 MB, Liberation Sans 1.57 MB, Liberation Serif 1.45 MB | 1.12 / 1.35 / 0.83 / 0.81 MB |
 
@@ -475,6 +475,12 @@ live beside it, so a read-only reader can still take notes.
   stable API; `openWorkbookSession` (worker) is marked experimental. A reader that must ship therefore
   uses the sync path, exactly as PowerPoint does: one WASM parse when the file opens, then a display
   list per painted frame. The scroll handler repaints on `requestAnimationFrame`, never per event.
+- **The Excel writer is the engine's, not ours.** `WorkbookHandle.save()` serializes back to `.xlsx`,
+  and an untouched save copies every part's compressed stream verbatim: `workbook.test.ts` asserts
+  identical CRC-32 for every part of `samples/hello.xlsx` after open → save. Edits go through
+  `editCell`/`editCells` (one undo step each), undo/redo through `undo()`/`redo()`, and dirty state is
+  the engine's `version()` compared with the version at the last save. The only OOXML we compose by
+  hand is the blank six-part seed (`feature/new/seed.ts`) that a New workbook starts from.
 - **The app is GPL-3.0-only; the dependencies are not.** The project itself is strong copyleft
   (`docs/adr/0001-adopt-copyleft-license.md`), which Apache-2.0 and MIT components permit as a one-way
   move; each of them keeps its own license and notices. Because the shipped artifact is JavaScript and

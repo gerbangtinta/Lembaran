@@ -41,7 +41,7 @@ export function HubMobileShell({
   onClearRecents,
   onOpenFolderFile,
   onOpenAny,
-  onNewDocument,
+  onNew,
   onDismissError,
 }: HubShellProps) {
   const [tab, setTab] = useState<Tab>('readers');
@@ -153,9 +153,6 @@ export function HubMobileShell({
               <button type="button" className="lb-primary" onClick={onOpenAny} disabled={busyId === 'any'}>
                 {busyId === 'any' ? 'Opening…' : 'Open a file'}
               </button>
-              <button type="button" className="lb-ghost" onClick={onNewDocument}>
-                New document
-              </button>
             </div>
             {readers.length === 0 ? (
               <p className="hub-note">No reader matches “{query}”.</p>
@@ -167,6 +164,7 @@ export function HubMobileShell({
                     entry={entry}
                     busy={busyId === entry.id}
                     onLaunch={onLaunch}
+                    onNew={onNew}
                   />
                 ))}
               </div>

@@ -9,6 +9,8 @@ import { ExcelApp } from './App';
 const params = new URLSearchParams(location.search);
 const path = params.get('path');
 const name = params.get('name') ?? 'workbook.xlsx';
+// `?new=1` opens straight into a blank editable workbook — the hub card's New points here.
+const autoNew = params.get('new') === '1';
 
 const source = path
   ? {
@@ -25,7 +27,7 @@ if (!container) throw new Error('#root is missing from index.html');
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <ExcelApp source={source} />
+      <ExcelApp source={source} autoNew={autoNew} />
     </ThemeProvider>
   </StrictMode>,
 );

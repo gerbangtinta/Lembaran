@@ -1,13 +1,17 @@
 import { PhoneShell, StageOverlay } from '@lembaran/ui';
+import { FormulaBar } from '../component/FormulaBar';
 import { GridCanvas } from '../layout/viewport/GridCanvas';
 import type { WorkbookShellProps } from '../layout/WorkbookShell';
 import { FindBar } from '../ui/FindBar';
+import { SavePrompt } from '../ui/SavePrompt';
 
-/** Phone: one grid, sheet stepping in the bottom bar, find in a strip above the grid. */
+/** Phone: one grid, the formula bar as the only editor, sheet stepping and save in the bottom bar. */
 export function ExcelMobileShell(props: WorkbookShellProps) {
   const sheetName = props.workbook
     ? (props.workbook.sheets[props.workbook.info.activeSheet]?.name ?? 'Sheet')
     : undefined;
+  const edit = props.edit;
+  const selection = props.selection;
 
   return (
     <PhoneShell
@@ -38,10 +42,28 @@ export function ExcelMobileShell(props: WorkbookShellProps) {
           <button
             type="button"
             className="lb-phone-action"
+            onClick={edit.onNew}
+            disabled={props.busy}
+            aria-label="New spreadsheet"
+          >
+            New
+          </button>
+          <button
+            type="button"
+            className="lb-phone-action"
             onClick={props.onOpen}
             aria-label="Open a spreadsheet"
           >
             Open
+          </button>
+          <button
+            type="button"
+            className="lb-phone-action"
+            onClick={edit.onSave}
+            disabled={props.busy || edit.saving}
+            aria-label="Save workbook"
+          >
+            {edit.dirty ? 'Save •' : 'Save'}
           </button>
           <button
             type="button"
@@ -56,6 +78,15 @@ export function ExcelMobileShell(props: WorkbookShellProps) {
       }
     >
       <div className="xl-book">
+        <FormulaBar
+          address={selection?.a1 ?? ''}
+          value={edit.formula}
+          locked={edit.editing !== null}
+          disabled={!props.workbook}
+          onChange={edit.onFormulaChange}
+          onCommit={edit.onFormulaCommit}
+          onCancel={edit.onFormulaCancel}
+        />
         {props.find.open && (
           <FindBar
             query={props.find.query}
@@ -71,7 +102,8 @@ export function ExcelMobileShell(props: WorkbookShellProps) {
             workbook={props.workbook}
             zoom={props.zoom}
             scroll={props.scroll}
-            selection={props.selection}
+            selection={selection}
+            edit={edit}
             onScroll={props.onScroll}
             onSelect={props.onSelect}
             onViewport={props.onViewport}
@@ -81,6 +113,15 @@ export function ExcelMobileShell(props: WorkbookShellProps) {
           <p className="xl-waiting">Opening the workbook…</p>
         )}
       </div>
+      {edit.confirmAction && (
+        <SavePrompt
+          action={edit.confirmAction}
+          saving={edit.saving}
+          onSave={edit.onConfirmSave}
+          onDiscard={edit.onConfirmDiscard}
+          onCancel={edit.onConfirmCancel}
+        />
+      )}
       {(props.busy || props.error !== null) && (
         <StageOverlay tone={props.error ? 'error' : undefined}>
           {props.error ?? 'Reading the workbook…'}

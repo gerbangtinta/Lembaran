@@ -7,7 +7,7 @@ it does not promise a capability the app does not have.
 
 | Area | Cannot do | Why |
 | --- | --- | --- |
-| All formats except PDF and Word | edit, annotate, or save changes back | the PDF and Word readers have edit modes; PowerPoint, Excel and CSV are read-only |
+| All formats except PDF, Word and Excel | edit, annotate, or save changes back | the PDF, Word and Excel readers have edit modes; PowerPoint and CSV are read-only |
 | PDF | edit text inside the existing content stream | what is built is **cover-and-replace**: the picked run's box gets an opaque patch and the new words are written over it. The old glyphs stay in the content stream — still extractable and still found by search — and `Tj`/`TJ` surgery (which would need the run's operator and a font that covers the new characters) is not built |
 | PDF | replace text in the original font, or on a quarter-turned page in the run's direction | a replacement is drawn with an embedded standard face (Helvetica, WinAnsi only), so characters outside Latin-1 become `?`; on a page turned 90° the patch matches the run but the new words are written horizontally into the run's narrow box and wrap |
 | PDF | rotate a placed text box, picture or signature | the frame moves and resizes; there is no rotate handle, so a sideways placement is only possible by baking the page turned |
@@ -51,8 +51,11 @@ it does not promise a capability the app does not have.
 | DOCX | legacy `.doc`, macro documents, tracked-change review UI | engine reads OOXML only |
 | PPTX | legacy `.ppt`, animations, transitions, embedded video playback | the engine paints a static slide |
 | PPTX | speaker notes and in-deck search | the snapshot carries `notes` and the handle has `findText`; the reader shows neither yet |
-| XLSX | edit cells, save, run macros, recalculate on demand | read-only reader; formulas are calculated when the file opens, `.xlsm` opens but its VBA never runs |
-| XLSX | the legacy binary `.xls` format, pivot tables, conditional-format editing | the engine reads OOXML; the reader has no editing surface |
+| XLSX | run macros | cells edit and save through the engine's writer; `.xlsm` opens and saves, but its VBA never runs |
+| XLSX | the legacy binary `.xls` format, pivot tables, conditional-format editing | the engine reads OOXML; the editing surface is cells and pasted blocks |
+| XLSX | select a range, style cells, insert or delete rows/sheets | the editor commits one cell or a pasted block at a time; the toolbar has no formatting or sheet structure controls yet |
+| XLSX (save) | force-replace a OneDrive copy that changed underneath | a conflicting save reports it; Save copy is the way out |
+| XLSM | guarantee that VBA survives a save | the engine's untouched save is CRC-identical on `.xlsx`; a macro-enabled round-trip has no fixture yet |
 | PDF | encrypted/password PDFs, forms, digital signatures | pdf.js supports some of this; none is wired |
 | PDF | OCR of scanned pages | no OCR engine; text search returns nothing on an image-only PDF |
 | All formats | render a document larger than available memory | viewport and page virtualization only go so far |

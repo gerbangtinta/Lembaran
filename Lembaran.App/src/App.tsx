@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FolderFile, RecentEntry } from '@lembaran/framework';
 import { useIsMobile } from '@lembaran/ui';
-import { READERS, readerForFileName, type ReaderEntry, type ReaderId } from './feature/choose';
+import {
+  READERS,
+  newDocumentHandoff,
+  readerForFileName,
+  type ReaderEntry,
+  type ReaderId,
+} from './feature/choose';
 import { useBoundFolder } from './feature/folder';
 import {
   clearOpenDocument,
@@ -64,14 +70,10 @@ export function HubApp() {
     }
   }, [refresh]);
 
-  /** the landing page's New: the Word editor is also a writer, so New starts a blank document */
-  const newDocument = useCallback(() => {
-    const docs = READERS.find((entry) => entry.id === 'docx');
-    if (!docs || !docs.available) {
-      setError('The Word editor is not built yet.');
-      return;
-    }
-    setHandoff({ reader: docs, path: '', name: 'Document1.docx', blank: true });
+  /** a card's own New: each reader creates its own format, never another card's */
+  const createNew = useCallback((entry: ReaderEntry) => {
+    if (!entry.available || entry.create !== 'ready') return;
+    setHandoff(newDocumentHandoff(entry));
   }, []);
 
   const launch = useCallback(
@@ -172,7 +174,7 @@ export function HubApp() {
     onClearRecents: clearRecents,
     onOpenFolderFile: (file: FolderFile) => void openFolderFile(file),
     onOpenAny: () => void openAny(),
-    onNewDocument: newDocument,
+    onNew: createNew,
     onDismissError: () => setError(null),
   };
 

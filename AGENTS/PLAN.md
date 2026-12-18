@@ -57,6 +57,18 @@ in `Lembaran.Docs`.
 - [x] **Changelogs + dev notes:** `CHANGELOG.md` 0.1.4-alpha, `CHANGELOG-DEV.md` 2026-12-15/16,
       `DEVNOTES.md`, `FRAMEWORK.md` (docx-preview row retired; ProseMirror row + re-measured reader),
       `LIMITATION.md`.
+- [x] **Excel writer + New (2026-12-17).** The Excel reader edits and saves through the engine's own
+      writer (`save`/`editCell`/`editCells`/`undo`/`redo`) from a generated blank one-sheet seed;
+      in-cell editor, formula bar, clipboard, dirty state from the engine version, unsaved-changes
+      prompt, Save/Save copy over handle/OneDrive/copy. No new dependency. Measured reader +12.0 KB
+      gzip JS (+1.1 KB CSS); hub +1.1 KB gzip. Tests: untouched save CRC-identical per part,
+      edit → save → reopen, undo/redo, seed structure, TSV.
+- [x] **Per-card New | Open (2026-12-17).** `lembaran.create` in each reader manifest → generated
+      registry → `ReaderCard`: Word and Excel ready, PowerPoint planned (disabled), PDF/CSV
+      open-only; the global New-document button that always opened Word is removed from desktop and
+      phone. `registry.test.ts` proves New binds to the card's own format.
+- [ ] **Markdown and plain-text readers (`.md`, `.txt`)** when their projects exist; each declares
+      its own `create` capability, so New | Open follows automatically.
 - [ ] Follow-up (deferred from 0.1.3's worker rule): run the DOCX engine inside a worker — the
       parser is Worker-safe, but `createCanvasTextMeasurer` needs the self-hosted font bytes
       registered in the worker and the session/RPC seam (Comlink) built first. Today it runs on the
@@ -237,7 +249,7 @@ request. Its own Playwright spec is part of the chunk, not a later task.
 - [x] Measured: reader **117.5 KB gzip** + CSS **2.6 KB** + WASM **7.58 MB → 2.91 MB gzip**, zero
       external requests; a 500-row workbook scrolls 9,484 px of content in a 656 px viewport and paints
       only the window.
-- [ ] Editing, saving, pivot tables and VBA; the legacy binary `.xls` format.
+- [ ] ~~Editing, saving~~ (shipped in `0.1.4-alpha`: cells edit and save through the engine's writer), pivot tables and VBA; the legacy binary `.xls` format.
 
 ### D5. CSV
 - [x] `papaparse` + own virtualized grid: delimiter sniffing, streaming for large files. Own GUI.

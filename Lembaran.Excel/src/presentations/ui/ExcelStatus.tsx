@@ -1,4 +1,5 @@
 import { StatusBar, StatusHint, StatusName, StatusSeparator } from '@lembaran/ui';
+import type { EditApi } from '../../feature/edit';
 import { zoomLabel } from '../../feature/view';
 import type { CellSelection } from '../../feature/workbook';
 
@@ -7,6 +8,7 @@ interface Props {
   sheet: string;
   selection: CellSelection | null;
   zoom: number;
+  edit: EditApi;
 }
 
 const MAX_TEXT = 48;
@@ -16,7 +18,7 @@ function cellText(selection: CellSelection): string {
   return text.length > 0 ? `${selection.a1}: ${text}` : selection.a1;
 }
 
-export function ExcelStatus({ name, sheet, selection, zoom }: Props) {
+export function ExcelStatus({ name, sheet, selection, zoom, edit }: Props) {
   return (
     <StatusBar>
       <StatusName title={name}>{name}</StatusName>
@@ -30,7 +32,18 @@ export function ExcelStatus({ name, sheet, selection, zoom }: Props) {
       )}
       <StatusSeparator />
       <span>{zoomLabel(zoom)}</span>
-      <StatusHint>← → cells · Ctrl+F find · + − zoom · F full screen</StatusHint>
+      {edit.saving ? (
+        <span>· Saving…</span>
+      ) : edit.status ? (
+        <span role="status">· {edit.status}</span>
+      ) : edit.dirty ? (
+        <span className="xl-dirty" role="status">
+          · Unsaved
+        </span>
+      ) : null}
+      <StatusHint>
+        type to edit · Enter commits · Ctrl+S save · Ctrl+Z undo · Ctrl+F find
+      </StatusHint>
     </StatusBar>
   );
 }

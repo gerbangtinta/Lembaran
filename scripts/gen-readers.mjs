@@ -27,6 +27,8 @@ function collect() {
         blurb: meta.blurb ?? '',
         extensions: meta.extensions ?? [],
         mimeTypes: meta.mimeTypes ?? [],
+        // the landing page's New is the reader's own call: ready, planned, or absent (open only)
+        create: meta.create === 'ready' || meta.create === 'planned' ? meta.create : 'none',
       };
     })
     .filter((item) => item !== null)
@@ -54,6 +56,7 @@ const rows = readers
     blurb: ${quote(reader.blurb)},
     extensions: ${list(reader.extensions)},
     mimeTypes: ${list(reader.mimeTypes)},
+    create: ${quote(reader.create)},
   },`,
   )
   .join('\n');
@@ -69,6 +72,8 @@ export interface BuiltReader {
   blurb: string;
   extensions: string[];
   mimeTypes: string[];
+  /** whether this reader can start a brand-new document: ready, planned, or none */
+  create: 'ready' | 'planned' | 'none';
 }
 
 export const BUILT_READERS: BuiltReader[] = [

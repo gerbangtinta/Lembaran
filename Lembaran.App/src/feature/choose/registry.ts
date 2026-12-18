@@ -1,6 +1,10 @@
 import { BUILT_READERS } from './registry.generated';
+import type { Handoff } from '../embed/handoff';
 
 export type ReaderId = string;
+
+/** New is the reader's own capability: it can create (ready), will (planned), or never (none). */
+export type ReaderCreate = 'ready' | 'planned' | 'none';
 
 export interface ReaderEntry {
   id: ReaderId;
@@ -12,6 +16,7 @@ export interface ReaderEntry {
   blurb: string;
   extensions: string[];
   mimeTypes: string[];
+  create: ReaderCreate;
   available: boolean;
 }
 
@@ -27,6 +32,7 @@ const PLANNED: ReaderEntry[] = [
     blurb: 'Paginated DOCX with real layout.',
     extensions: ['docx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    create: 'ready',
     available: false,
   },
   {
@@ -37,6 +43,7 @@ const PLANNED: ReaderEntry[] = [
     blurb: 'Slides, thumbnails and notes.',
     extensions: ['pptx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    create: 'planned',
     available: false,
   },
   {
@@ -47,6 +54,7 @@ const PLANNED: ReaderEntry[] = [
     blurb: 'Sheet tabs, formulas evaluated, viewport painting.',
     extensions: ['xlsx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    create: 'ready',
     available: false,
   },
   {
@@ -57,6 +65,7 @@ const PLANNED: ReaderEntry[] = [
     blurb: 'Streaming parse over a virtualized grid.',
     extensions: ['csv', 'tsv'],
     mimeTypes: ['text/csv', 'text/tab-separated-values'],
+    create: 'none',
     available: false,
   },
 ];
@@ -92,4 +101,17 @@ export function readerForFileName(fileName: string): ReaderEntry | undefined {
   const dot = fileName.lastIndexOf('.');
   if (dot === -1) return undefined;
   return readerForExtension(fileName.slice(dot + 1));
+}
+
+/**
+ * A brand-new document for one reader: the card's own New, never another format's.
+ * Nothing is persisted as a recent until the reader saves it and gives it a path.
+ */
+export function newDocumentHandoff(reader: ReaderEntry): Handoff {
+  return {
+    reader,
+    path: '',
+    name: `Untitled.${reader.extensions[0] ?? 'bin'}`,
+    blank: true,
+  };
 }

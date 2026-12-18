@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadStandardFonts } from '@lembaran/ui';
+import type { EditApi } from '../../../feature/edit';
 import {
   GRID_HEADER,
+  cellGeometry,
   cellUnder,
   paintSheet,
   type CellSelection,
   type PaintTheme,
   type Workbook,
 } from '../../../feature/workbook';
+import { cellAddress } from '../../../feature/view';
 
 interface Props {
   workbook: Workbook;
   zoom: number;
   scroll: { x: number; y: number };
   selection: CellSelection | null;
+  edit: EditApi;
   onScroll(scroll: { x: number; y: number }): void;
   onSelect(row: number, col: number): void;
   onViewport(width: number, height: number): void;
@@ -23,13 +27,15 @@ interface Props {
 /**
  * The virtualized sheet: a native scroller sized to the sheet's extent with a sticky canvas that
  * always shows the visible window. Only the window is ever in the display list, so a million rows
- * cost the same as thirty.
+ * cost the same as thirty. The cell editor is one absolutely placed input in content space, so it
+ * scrolls with its cell instead of drifting over the grid.
  */
 export function GridCanvas({
   workbook,
   zoom,
   scroll,
   selection,
+  edit,
   onScroll,
   onSelect,
   onViewport,
@@ -37,10 +43,14 @@ export function GridCanvas({
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const editorRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<ReturnType<typeof paintSheet>['frame'] | null>(null);
   const raf = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [fontEpoch, setFontEpoch] = useState(0);
+
+  const draft = edit.editing;
+  const editorRect = draft ? cellGeometry(workbook, draft.row, draft.col) : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -53,9 +63,26 @@ export function GridCanvas({
     };
   }, []);
 
+  // focus once per edited cell, not per keystroke; the caret sits after the existing text
+  useEffect(() => {
+    const input = editorRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }, [draft?.row, draft?.col]);
+
+  // the holder is the scroll extent; an editor on a cell past the used range must not be clipped
   const content = {
-    width: Math.max(size.width, workbook.info.contentWidth + GRID_HEADER),
-    height: Math.max(size.height, workbook.info.contentHeight + GRID_HEADER),
+    width: Math.max(
+      size.width,
+      workbook.info.contentWidth + GRID_HEADER,
+      editorRect ? GRID_HEADER + (editorRect.x + editorRect.width) * zoom + 120 : 0,
+    ),
+    height: Math.max(
+      size.height,
+      workbook.info.contentHeight + GRID_HEADER,
+      editorRect ? GRID_HEADER + (editorRect.y + editorRect.height) * zoom + 40 : 0,
+    ),
   };
 
   useEffect(() => {
@@ -124,17 +151,15 @@ export function GridCanvas({
     });
   };
 
-  const handlePointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  /** The cell under a pointer event, in sheet coordinates behind the header bands. */
+  const cellAt = (event: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    // the display list was built at viewport ÷ zoom behind the header bands, so a click maps back
-    // through the same offset and scale; a click on a header is not a cell
     const x = (event.clientX - rect.left - GRID_HEADER) / zoom;
     const y = (event.clientY - rect.top - GRID_HEADER) / zoom;
-    if (x < 0 || y < 0) return;
-    const cell = cellUnder(frameRef.current, x, y);
-    if (cell) onSelect(cell.row, cell.col);
+    if (x < 0 || y < 0) return null;
+    return cellUnder(frameRef.current, x, y);
   };
 
   const sheetName = workbook.sheets[workbook.info.activeSheet]?.name ?? 'Sheet';
@@ -147,8 +172,45 @@ export function GridCanvas({
           className="xl-canvas"
           role="img"
           aria-label={`Grid of ${sheetName}`}
-          onPointerDown={handlePointer}
+          onPointerDown={(event) => {
+            const cell = cellAt(event);
+            if (cell) onSelect(cell.row, cell.col);
+          }}
+          onDoubleClick={(event) => {
+            const cell = cellAt(event);
+            if (cell) edit.onBeginEdit(cell.row, cell.col);
+          }}
         />
+        {draft && editorRect && (
+          <input
+            ref={editorRef}
+            className="xl-cell-editor"
+            style={{
+              left: GRID_HEADER + editorRect.x * zoom,
+              top: GRID_HEADER + editorRect.y * zoom,
+              width: Math.max(56, editorRect.width * zoom),
+              height: Math.max(22, editorRect.height * zoom),
+            }}
+            value={draft.value}
+            onChange={(event) => edit.onEditChange(event.target.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                edit.onEditCommit(event.shiftKey ? 'up' : 'down');
+              } else if (event.key === 'Tab') {
+                event.preventDefault();
+                edit.onEditCommit(event.shiftKey ? 'left' : 'right');
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                edit.onEditCancel();
+              }
+            }}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label={`Edit cell ${cellAddress(draft.row, draft.col)}`}
+          />
+        )}
       </div>
     </div>
   );

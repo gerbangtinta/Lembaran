@@ -79,6 +79,109 @@
   background: var(--lb-surface-2);
 }
 
+/* ---------- formula bar ---------- */
+
+.xl-formula {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--lb-border);
+  background: var(--lb-surface);
+}
+
+.xl-formula-address {
+  flex: none;
+  min-width: 54px;
+  font-size: 12px;
+  color: var(--lb-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.xl-formula-fx {
+  flex: none;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--lb-text-dim);
+}
+
+.xl-formula-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--lb-border);
+  border-radius: 6px;
+  background: var(--lb-surface-2);
+  color: var(--lb-text);
+}
+
+.xl-formula-input:disabled {
+  opacity: 0.55;
+}
+
+/* one input in content space: it scrolls with its cell instead of drifting over the grid */
+.xl-cell-editor {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 13px;
+  border: 2px solid var(--lb-accent);
+  border-radius: 0;
+  background: var(--lb-paper);
+  color: var(--lb-text);
+  outline: none;
+  box-shadow: var(--lb-shadow-sm);
+}
+
+/* ---------- unsaved changes ---------- */
+
+.xl-prompt-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--lb-text) 28%, transparent);
+}
+
+.xl-prompt {
+  width: min(380px, 100%);
+  padding: 18px;
+  border: 1px solid var(--lb-border);
+  border-radius: 14px;
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow);
+}
+
+.xl-prompt h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.xl-prompt p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--lb-text-dim);
+}
+
+.xl-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.xl-dirty {
+  color: var(--lb-accent);
+}
+
 /* ---------- find ---------- */
 
 .xl-find {
